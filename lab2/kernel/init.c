@@ -2,9 +2,18 @@
 #include "shell.h"
 #include "uart.h"
 #include "ramdisk.h"
-#include "lib/libfdt.h"
+#include "libfdt.h"
 
 __attribute__ ((aligned (16))) char stack_start[1<< 20];
+
+#ifdef ORANGEPI
+#define Reg(base, reg) ((volatile uint32_t *)(base + (reg << 2)))
+#else
+#define Reg(base, reg) ((volatile unsigned char *)(base + (reg)))
+#endif
+
+#define ReadReg(base, reg)       (*(Reg(base, reg)))
+#define WriteReg(base, reg, v)   (*(Reg(base, reg)) = (v))
 void *dtb_ptr = (void *)0;
 
 int main(void) {

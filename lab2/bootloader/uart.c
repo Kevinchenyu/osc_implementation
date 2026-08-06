@@ -1,5 +1,5 @@
 #include "uart.h"
-#include "lib/string.h"
+#include "string.h"
 #include <stdint.h>
 
 #define RBR 0                 // receive buffer register (for input bytes)

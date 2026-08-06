@@ -2,7 +2,7 @@
 #include "sbi.h"
 #include "uart.h"
 #include "ramdisk.h"
-#include "lib/string.h"
+#include "string.h"
 
 static char read_buf[256];
 static char data_buf[512];

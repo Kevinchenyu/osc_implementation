@@ -1,6 +1,6 @@
 #include "ramdisk.h"
 #include "uart.h"
-#include "lib/string.h"
+#include "string.h"
 
 static const char *cpio_end_text = "TRAILER!!!";
 
