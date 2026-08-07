@@ -60,7 +60,7 @@ void uartinit(void) {
   // reset and enable FIFOs.
   WriteReg(uart0_base, FCR, FCR_FIFO_ENABLE | FCR_FIFO_CLEAR);
 
-  uartwrite_buf("start success!\n", 20);
+  uartwrite_buf("kernel start success!\n", 30);
 }
 
 void init_base_addr(uintptr_t addr) {

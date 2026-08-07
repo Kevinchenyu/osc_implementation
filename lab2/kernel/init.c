@@ -18,7 +18,7 @@ void *dtb_ptr = (void *)0;
 
 int main(void) {
   init_base_addr(0x10000000);
-  init_address();
+  // init_address();
   init_ramdisk_addr();
   open_shell();
 }
@@ -36,6 +36,8 @@ void init_address() {
 }
 
 void init_ramdisk_addr() {
+  print_hex((uintptr_t) dtb_ptr);
+  print_next_line();
   int offset = fdt_path_offset(dtb_ptr, "/chosen");
   if (offset < 0) 
     return;

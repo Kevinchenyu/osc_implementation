@@ -32,7 +32,7 @@
 #define ReadReg(base, reg)       (*(Reg(base, reg)))
 #define WriteReg(base, reg, v)   (*(Reg(base, reg)) = (v))
 
-typedef void (*kernel_entry_t)(void);
+typedef void (*kernel_entry_t)(int param, void* dtb_addr);
 
 static const char *digits = "0123456789ABCDEF";
 static char read_buf[4096];
@@ -174,12 +174,12 @@ uint32_t uart_recv_uint32(void) {
     return val;
 }
 
-void uart_read_loader(uint32_t size) {
+void uart_read_loader(uint32_t size, void* dtb_addr) {
     uint32_t i;
     for (i = 0; i < size; i++) {
         kernel_ptr[i] = (uint8_t) uartgetc();
-        uartwrite_char('1');
     }
+    uartwrite_buf("jump", 16);
     kernel_entry_t jump = (kernel_entry_t)kernel_ptr;
-    jump();
+    jump(0, dtb_addr);
 }   

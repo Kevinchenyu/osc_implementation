@@ -9,8 +9,8 @@ CFLAGS        := -ggdb3 -O0 -fno-pic -fno-inline -fno-stack-protector -mcmodel=m
 CFLAGS        += -I. -I../lib/kernel -I../lib
 
 LINKER        := linker.ld
-TARGET_ELF    := $(BUILD_DIR)/loader.elf
-TARGET_IMG    := $(BUILD_DIR)/loader.bin
+TARGET_ELF    := $(BUILD_DIR)/kernel.elf
+TARGET_IMG    := $(BUILD_DIR)/kernel.bin
 
 SRCS_C_ALL    := $(shell find . ../lib/kernel ../lib -maxdepth 1 -type f -name "*.c")
 SRCS_S_ALL    := $(shell find . ../lib/kernel ../lib -maxdepth 1 -type f -name "*.S")

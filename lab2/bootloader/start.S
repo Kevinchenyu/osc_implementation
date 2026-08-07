@@ -1,4 +1,4 @@
-.section .text
+.section .text.start
 .global _start
 
 _start:
@@ -16,4 +16,6 @@ clear_bss:
   j       clear_bss 
 
 start:
+  la t0, dtb_ptr
+  sd a1, 0(t0)
   call main

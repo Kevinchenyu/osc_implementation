@@ -2,7 +2,7 @@ ENTRY(_start)
 
 SECTIONS { 
     . = 0x80200000; 
-    .text : { *(.text) } 
+    .text : { *(.text.start) *(.text)} 
     .rodata : { *(.rodata) } 
     . = ALIGN(0x1000);
     .data : { *(.data) } 

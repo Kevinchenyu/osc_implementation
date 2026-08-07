@@ -21,6 +21,6 @@ void print_num(long num);
 void print_hex(long num);
 void print_next_line();
 uint32_t uart_recv_uint32(void);
-void uart_read_loader(uint32_t size);
+void uart_read_loader(uint32_t size, void* dtb_addr);
 
 #endif
