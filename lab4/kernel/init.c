@@ -5,6 +5,8 @@
 #include "riscv.h"
 #include "ramdisk.h"
 #include "trap.h"
+#include "plic.h"
+#include "timer.h"
 #include "../lib/libfdt.h"
 
 __attribute__ ((aligned (16))) char stack_start[1<< 14];
@@ -18,9 +20,10 @@ int main(void) {
   init_page();
   init_frame();
 
-  trapinit();
-
   timerinit();
+  trapinit();
+  plicinit();
+  plicinithart();
   open_shell();
 }
 
@@ -58,7 +61,7 @@ void init_ramdisk_addr() {
 }
 
 void init_page() {
-  uartwrite_buf("start_init_page\n", 32);
+  // uartwrite_buf("start_init_page\n", 32);
   int offset = fdt_path_offset(dtb_ptr, MEMORY_PATH);
   if (offset < 0) 
     return;

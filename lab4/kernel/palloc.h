@@ -38,7 +38,7 @@ void region_init();
 void region_reserve(uintptr_t base, uintptr_t size);
 void pool_init(uintptr_t base_addr, uint32_t size);
 void free_init();
-void* palloc_by_size(size_t size);
+void* alloc_by_size(size_t size);
 void free(void* ptr);
 void slab_pool_init();
 

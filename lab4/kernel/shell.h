@@ -10,6 +10,7 @@ typedef enum {
     CMD_CAT,
     CMD_TEST,
     CMD_EXEC,
+    CMD_SETTIMEOUT,
 } CmdType;
 
 void open_shell();

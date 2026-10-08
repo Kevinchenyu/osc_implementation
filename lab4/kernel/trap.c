@@ -5,6 +5,8 @@
 #include "stdint.h"
 #include "proc.h"
 #include "sbi.h"
+#include "plic.h"
+#include "timer.h"
 
 const char *trap_txt =     
     "=== S-Mode trap ===\r\n";
@@ -18,7 +20,6 @@ const char *clock_txt =
     "boot time: ";    
     
 #define TIMER_FREQ 10000000
-#define UART0_IRQ 10
 
 void kernelvec();
 
@@ -33,26 +34,33 @@ void trapinit(void)
   intr_on();
 }
 
-void timerinit() {
-  boot_time = rdtime();
-  sbi_set_timer(boot_time + TIMER_FREQ*2);
-  print_num(rdtime());
-  uartwrite_buf(clock_txt, 16);
-  print_num(0);
-}
-
 void
 clockintr()
-{ 
-  uint64_t cur_time = rdtime();
-  uint64_t sec = (rdtime() - boot_time) / TIMER_FREQ;
-  uartwrite_buf(clock_txt, 16);
-  print_num(sec);
-  sbi_set_timer(cur_time + TIMER_FREQ*2);
+{
+  struct timer_t* timer = get_first_timer();
+  if (timer == NULL)  {
+    sbi_set_timer(rdtime() + TIMER_FREQ*60);
+    return;
+  }
+  uint64_t now = rdtime();
+  if (timer->time > now)
+    return;
+  list_del(&timer->node);
+  timer->callback(timer->arg);
+  free(timer);
+  timer = get_first_timer();
+  uint64_t time;
+  if (timer != NULL) {
+    time = timer->time;
+  } else {
+    time = now + TIMER_FREQ*60;
+    uartwrite_buf("no time", 128);
+  }
+  sbi_set_timer(time);
 }
 
 void init_frame() {
-  userframe = (struct trapframe*) palloc_by_size(PAGE_SIZE);
+  userframe = (struct trapframe*) alloc_by_size(PAGE_SIZE);
   w_sscratch((uint64_t) userframe);
 }
 
@@ -66,7 +74,7 @@ kerneltrap()
 
   if((which_dev = devintr()) == 0){
     // interrupt or trap from an unknown source
-    uartwrite_buf("wrong intr", 16);
+    uartwrite_buf("wrong intr\n", 16);
   }
 
   w_sepc(sepc);
@@ -110,7 +118,7 @@ usertrap(void)
 void proc_exec(void* proc_addr)
 {
   extern char userret[];
-  userframe->sp = (uint64_t) palloc_by_size(PAGE_SIZE);;
+  userframe->sp = (uint64_t) alloc_by_size(PAGE_SIZE);;
   userframe->epc = (uint64_t) proc_addr;
   prepare_return();
   ((void (*)(void))userret)();
@@ -148,11 +156,11 @@ devintr()
     //   printf("unexpected interrupt irq=%d\n", irq);
     // }
 
-    // // the PLIC allows each device to raise at most one
-    // // interrupt at a time; tell the PLIC the device is
-    // // now allowed to interrupt again.
-    // if(irq)
-    //   plic_complete(irq);
+    // the PLIC allows each device to raise at most one
+    // interrupt at a time; tell the PLIC the device is
+    // now allowed to interrupt again.
+    if(irq)
+      plic_complete(irq);
 
     return 1;
   } else if(scause == 0x8000000000000005L){

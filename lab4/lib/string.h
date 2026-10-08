@@ -10,5 +10,6 @@ char* strrchr(const char*, int);
 void* memcpy(void*, const void*, size_t);
 void* memchr(const void*, int, size_t);
 int memcmp(const void*, const void*, size_t);
+int atoi(const char *s);
 
 #endif

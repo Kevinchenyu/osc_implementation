@@ -228,16 +228,16 @@ static void free_page_by_idx(uint32_t idx) {
 }
 
 static void free_pages_print(uint32_t idx, uint32_t order) {
-  uartwrite_buf("free idx : ", 16);
-  print_num(idx);
-  print_next_line();
+  // uartwrite_buf("free idx : ", 16);
+  // print_num(idx);
+  // print_next_line();
   struct page* p = &memory_pool.pages[idx];
   uint32_t buddy_idx;
   while (order < MAX_ORDER - 1) {
     buddy_idx = BUDDY_INDEX(idx, order);
-    uartwrite_buf("buddy idx : ", 16);
-    print_num(buddy_idx);
-    print_next_line();
+    // uartwrite_buf("buddy idx : ", 16);
+    // print_num(buddy_idx);
+    // print_next_line();
     if (buddy_idx >= memory_pool.page_cnt) {
       break;
     }
@@ -258,8 +258,8 @@ static void free_pages_print(uint32_t idx, uint32_t order) {
   }
   p->order = order;
   p->type = PAGE_FREE;
-  uartwrite_buf("end free order : ", 32);
-  print_num(order);
+  // uartwrite_buf("end free order : ", 32);
+  // print_num(order);
   list_add(&p->node, &memory_pool.block_free_list[order]);
 }
 
@@ -291,19 +291,19 @@ static void free_pages(uint32_t idx, uint32_t order) {
   list_add(&p->node, &memory_pool.block_free_list[order]);
 }
 
-void* palloc_by_size(size_t size) {
+void* alloc_by_size(size_t size) {
   if (size <= (PAGE_SIZE >> 1)) {
     return allocate_by_slab(get_slab_pool_idx(size));
   }
   struct page* req_page = allocate_by_page_order(get_order(size));
   if (req_page == NULL) {
-    uartwrite_buf("get pfn : ", 16);
-    print_num(0);
+    // uartwrite_buf("get pfn : ", 16);
+    // print_num(0);
     return NULL;
   }
   uint32_t pfn = req_page - memory_pool.pages;
-  uartwrite_buf("get pfn : ", 16);
-  print_num(pfn);
+  // uartwrite_buf("get pfn : ", 16);
+  // print_num(pfn);
   return (void*) PFN_TO_ADDR(memory_pool.base, pfn);
 }
 
@@ -316,8 +316,8 @@ uint32_t get_order(size_t size) {
         pages <<= 1;
         order++;
     }
-    uartwrite_buf("allocate order : ", 32);
-    print_num(order);
+    // uartwrite_buf("allocate order : ", 32);
+    // print_num(order);
     return order;
 }
 
@@ -345,8 +345,8 @@ static struct page* allocate_by_page_order(uint32_t order) {
     p->order = order;
     break;
   }
-  uartwrite_buf("page address : ", 32);
-  print_hex((uintptr_t) p);
+  // uartwrite_buf("page address : ", 32);
+  // print_hex((uintptr_t) p);
   return p;
 }
 

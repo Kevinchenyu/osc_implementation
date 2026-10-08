@@ -52,7 +52,7 @@ long sbi_get_impl_version(void)
 }
 
 
-long sbi_set_timer(int stime_value)
+long sbi_set_timer(unsigned long stime_value)
 {
 	struct sbiret ret;
 

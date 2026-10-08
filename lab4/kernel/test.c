@@ -4,10 +4,10 @@
 
 void test_alloc_1() {
     uartwrite_buf("Testing memory allocation...\n", 64);
-    char *ptr1 = (char *)palloc_by_size(4000);
-    char *ptr2 = (char *)palloc_by_size(8000);
-    char *ptr3 = (char *)palloc_by_size(4000);
-    char *ptr4 = (char *)palloc_by_size(4000);
+    char *ptr1 = (char *)alloc_by_size(4000);
+    char *ptr2 = (char *)alloc_by_size(8000);
+    char *ptr3 = (char *)alloc_by_size(4000);
+    char *ptr4 = (char *)alloc_by_size(4000);
 
     uartwrite_buf("ptr1 address : ", 16);
     print_hex((uintptr_t) ptr1);
@@ -25,10 +25,10 @@ void test_alloc_1() {
 
     /* Test kmalloc */
     uartwrite_buf("Testing dynamic allocator...\n", 64);
-    char *kmem_ptr1 = (char *)palloc_by_size(16);
-    char *kmem_ptr2 = (char *)palloc_by_size(32);
-    char *kmem_ptr3 = (char *)palloc_by_size(64);
-    char *kmem_ptr4 = (char *)palloc_by_size(128);
+    char *kmem_ptr1 = (char *)alloc_by_size(16);
+    char *kmem_ptr2 = (char *)alloc_by_size(32);
+    char *kmem_ptr3 = (char *)alloc_by_size(64);
+    char *kmem_ptr4 = (char *)alloc_by_size(128);
 
     uartwrite_buf("kmem_ptr1 address : ", 32);
     print_hex((uintptr_t) kmem_ptr1);
@@ -44,8 +44,8 @@ void test_alloc_1() {
     free(kmem_ptr3);
     free(kmem_ptr4);
 
-    char *kmem_ptr5 = (char *)palloc_by_size(16);
-    char *kmem_ptr6 = (char *)palloc_by_size(32);
+    char *kmem_ptr5 = (char *)alloc_by_size(16);
+    char *kmem_ptr6 = (char *)alloc_by_size(32);
 
     uartwrite_buf("kmem_ptr5 address : ", 32);
     print_hex((uintptr_t) kmem_ptr5);
@@ -58,14 +58,14 @@ void test_alloc_1() {
     // Test allocate new page if the cache is not enough
     void *kmem_ptr[102];
     for (int i=0; i<100; i++) {
-        kmem_ptr[i] = (char *)palloc_by_size(128);
+        kmem_ptr[i] = (char *)alloc_by_size(128);
     }
     for (int i=0; i<100; i++) {
         free(kmem_ptr[i]);
     }
 
     // Test exceeding the maximum size
-    char *kmem_ptr7 = (char *)palloc_by_size(MAX_ALLOC_SIZE + 1);
+    char *kmem_ptr7 = (char *)alloc_by_size(MAX_ALLOC_SIZE + 1);
     if (kmem_ptr7 == NULL) {
         uartwrite_buf("Allocation failed as expected for size > MAX_ALLOC_SIZE\n", 128);
     }

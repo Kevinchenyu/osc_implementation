@@ -2,6 +2,7 @@
 .global _entry
 
 _entry:
+  mv      tp, a0
   la      sp, stack_start          
   li      t0, (1 << 14)            
   add     sp, sp, t0      

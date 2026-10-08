@@ -12,15 +12,17 @@ typedef struct __attribute__((packed)) {
 
 void init_base_addr(uintptr_t addr);
 void uartinit(void);
-void uartwrite_char(char c);
-void uartwrite_buf(const char buf[], int n);
+int uartputc(char c);
+int uartgetc_async(void);
+int uartwrite_buf(const char buf[], int n);
 int uartread(char buf[], int max_len);
 int uartread_write(char buf[], int max_len);
-char uartgetc(void);
+int uartgetc(void);
 void print_num(long num);
 void print_hex(long num);
 void print_next_line();
 uint32_t uart_recv_uint32(void);
 void uart_read_loader(uint32_t size);
+void uartintr();
 
 #endif

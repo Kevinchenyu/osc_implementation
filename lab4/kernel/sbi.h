@@ -61,7 +61,7 @@ static long sbi_base_ecall(int fid);
 long sbi_get_spec_version(void);
 long sbi_get_impl_id(void);
 long sbi_get_impl_version(void);
-long sbi_set_timer(int fid);
+long sbi_set_timer(unsigned long stime_value);
 
 
 #endif

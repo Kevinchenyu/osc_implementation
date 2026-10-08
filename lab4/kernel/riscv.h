@@ -10,6 +10,8 @@
 #define SSTATUS_SIE (1L << 1)  // Supervisor Interrupt Enable
 #define SSTATUS_UIE (1L << 0)  // User Interrupt Enable
 
+int cpuid(void);
+
 // supervisor address translation and protection;
 // holds the address of the page table.
 static inline void 
@@ -197,6 +199,14 @@ rdtime()
 {
   uint64_t x;
   asm volatile("rdtime %0" : "=r" (x) );
+  return x;
+}
+
+static inline uint64_t
+r_tp()
+{
+  uint64_t x;
+  asm volatile("mv %0, tp" : "=r" (x) );
   return x;
 }
 

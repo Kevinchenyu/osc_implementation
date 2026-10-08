@@ -1,6 +1,7 @@
 #include "uart.h"
 #include "../lib/string.h"
 #include <stdint.h>
+#include "buf.h"
 
 #define RBR 0                 // receive buffer register (for input bytes)
 #define THR 0                 // transmit holding register (for output bytes)
@@ -9,11 +10,10 @@
 #define IER 1                 // Interrupt enable register
 #define IER_RX_ENABLE (1<<0)
 #define IER_TX_ENABLE (1<<1)
-#define IIR 2                 // Interrupt Identification Register
+#define IIR 2                 // Interrupt Identification Register (ISR status register)
 #define FCR 2                 // FIFO control register
 #define FCR_FIFO_ENABLE (1<<0)
 #define FCR_FIFO_CLEAR (3<<1) // clear the content of the two FIFOs
-#define ISR 2                 // interrupt status register
 #define LCR 3                 // line control register
 #define LCR_EIGHT_BITS (3<<0)
 #define LCR_BAUD_LATCH (1<<7) // special mode to set baud rate
@@ -31,14 +31,18 @@
 
 #define ReadReg(base, reg)       (*(Reg(base, reg)))
 #define WriteReg(base, reg, v)   (*(Reg(base, reg)) = (v))
+#define RING_BUF_SIZE (1 << 12)
 
 typedef void (*kernel_entry_t)(void);
+void init_buf();
 
 static const char *digits = "0123456789ABCDEF";
-static char read_buf[4096];
-static char write_buf[4096];
+static char read_buf[RING_BUF_SIZE];
+static char write_buf[RING_BUF_SIZE];
 static volatile uint8_t *kernel_ptr = (uint8_t *)0x82000000;
 static uintptr_t uart0_base = 0;
+static ring_buf_t read_ring_buf;
+static ring_buf_t write_ring_buf;
 
 
 void uartinit(void) {
@@ -61,37 +65,56 @@ void uartinit(void) {
 
   // reset and enable FIFOs.
   WriteReg(uart0_base, FCR, FCR_FIFO_ENABLE | FCR_FIFO_CLEAR);
+  
+  // enable transmit and receive interrupts.
+  WriteReg(uart0_base, IER, IER_TX_ENABLE | IER_RX_ENABLE);
 
-  // reset and enable FIFOs.
-  WriteReg(uart0_base, FCR, IER_TX_ENABLE | IER_RX_ENABLE);
+  init_buf();
 
   uartwrite_buf("start success!\n", 20);
+}
+
+void init_buf() {
+    read_ring_buf.buffer = read_buf;
+    read_ring_buf.size = RING_BUF_SIZE;
+    read_ring_buf.head = 0;
+    read_ring_buf.tail = 0;
+    write_ring_buf.buffer = write_buf;
+    write_ring_buf.size = RING_BUF_SIZE;
+    write_ring_buf.head = 0;
+    write_ring_buf.tail = 0;
 }
 
 void init_base_addr(uintptr_t addr) {
     uart0_base = addr;
 }
 
-void uartwrite_buf(const char buf[], int n) {
+int uartwrite_buf(const char buf[], int n) {
     int i = 0;
     while (buf[i] != '\0') {
         if (i > n) 
             break;
-        uartwrite_char(buf[i]);
+        uartputc(buf[i]);
         i++;
     }
+    return i;
 }   
 
-void uartwrite_char(char c) {
-    while ((ReadReg(uart0_base, LSR) & (LSR_TX_IDLE)) == 0) {
-    }
+int uartputc(char c) {
+    uint8_t p = (uint8_t) c;
+    if ((ReadReg(uart0_base, LSR) & (LSR_TX_IDLE)) == 0)
+       return write_r_buf(&write_ring_buf, &p, 1);
     WriteReg(uart0_base, THR, c);
+    return 1;
 }
 
 int uartread(char buf[], int max_len) {
     int i = 0;
     while (i < max_len - 1) {
-        char c = uartgetc();
+        int c = uartgetc();
+        if (c == -1) {
+            break;
+        }
         if (c == '\n' || c == '\r') {
             break;
         }
@@ -104,21 +127,32 @@ int uartread(char buf[], int max_len) {
 int uartread_write(char buf[], int max_len) {
     int i = 0;
     while (i < max_len - 1) {
-        char c = uartgetc();
+        int c = uartgetc_async();
+        if (c == -1) {
+            continue;
+        }
         if (c == '\n' || c == '\r') {
             print_next_line();
             break;
         }
-        uartwrite_char(c);
+        uartputc(c);
         buf[i++] = c;
     }
     buf[i] = '\0';
     return i;
 }
 
-char uartgetc(void) {
+int uartgetc(void) {
   if (ReadReg(uart0_base, LSR) & LSR_RX_READY){
     return ReadReg(uart0_base, RBR);
+  }
+  return -1;
+}
+
+int uartgetc_async(void) {
+  uint8_t c;
+  if (read_r_buf(&read_ring_buf, &c, 1) == 1){
+    return c;
   }
   return -1;
 }
@@ -129,7 +163,7 @@ void print_next_line() {
 
 void print_hex(long num) {
     if (num == 0) {
-        uartwrite_char('0');
+        uartputc('0');
         print_next_line();
         return;
     }
@@ -154,7 +188,7 @@ void print_hex(long num) {
 
 void print_num(long num) {
     if (num == 0) {
-        uartwrite_char('0');
+        uartputc('0');
         print_next_line();
         return;
     }
@@ -163,7 +197,7 @@ void print_num(long num) {
     char *p = &tmp_buf[16];
     *p = '\0';
 
-    int remainer = 0;
+    long remainer = 0;
     while (num > 0) {
         remainer = num % 10;
         num = num / 10;
@@ -184,14 +218,39 @@ uint32_t uart_recv_uint32(void) {
 
 void uart_read_loader(uint32_t size) {
     uint32_t i;
+    int c;
     for (i = 0; i < size; i++) {
-        kernel_ptr[i] = (uint8_t) uartgetc();
-        uartwrite_char('1');
+        c = uartgetc();
+        if (c == -1) {
+            break;
+        }
+        kernel_ptr[i] = (uint8_t) c;
+    }
+    if (i != size) {
+        return;
     }
     kernel_entry_t jump = (kernel_entry_t)kernel_ptr;
     jump();
 }   
 
-void uartintr() {
-    
+void uartintr(void)
+{
+  ReadReg(uart0_base, IIR);
+
+  uint8_t c;
+  while(ReadReg(uart0_base, LSR) & LSR_TX_IDLE){
+    if (read_r_buf(&write_ring_buf, &c, 1) == 0) {
+        break;
+    }
+    WriteReg(uart0_base, THR, c);
+  }
+  
+  // read and process incoming characters.
+  int r;
+  while((r = uartgetc()) != -1) {
+    c = (char) r;
+    if (write_r_buf(&read_ring_buf, &c, 1) == 0) {
+        break;
+    }
+  }
 }

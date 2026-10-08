@@ -71,3 +71,13 @@ int memcmp(const void* a_, const void* b_, size_t size) {
       return *a > *b ? +1 : -1;
   return 0;
 }
+
+int atoi(const char *s)
+{
+  int n;
+
+  n = 0;
+  while('0' <= *s && *s <= '9')
+    n = n*10 + *s++ - '0';
+  return n;
+}
