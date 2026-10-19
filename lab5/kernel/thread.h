@@ -2,37 +2,40 @@
 #define THREAD_H
 
 #include <stdint.h>
+#include "proc.h"
 #include "../lib/list.h"
 
-struct context {
-  uint64_t ra;
-  uint64_t sp;
-
-  uint64_t s0;
-  uint64_t s1;
-  uint64_t s2;
-  uint64_t s3;
-  uint64_t s4;
-  uint64_t s5;
-  uint64_t s6;
-  uint64_t s7;
-  uint64_t s8;
-  uint64_t s9;
-  uint64_t s10;
-  uint64_t s11;
-};
+enum threadstate { UNUSED, USED, SLEEPING, RUNNABLE, RUNNING, ZOMBIE };
 
 struct thread {
     struct context context;
+    struct trapframe* trapframe;
+    enum threadstate state;
     int pid;
     void (*func)(void);
-    uint64_t stack_base;
+    uint64_t kstack_base;
+    uint64_t kstack_size;
+    uint64_t ustack_base;
+    int exit_code;
+    void* chan;
+    struct thread* parent;
+    struct list_head child_l; // child process
     struct list_head node;
+    struct list_head child_node;
 };
 
+void schedule();
+void prepare_return(void);
 void thread_init(void);
 struct thread* thread_create(void (*func)(void));
 struct thread* thread_current();
+void thread_unblock(struct thread* t);
 void yield(void);
+long kfork(void);
+int kexec(const char* path);
+int kfork_exec(const char* path);
+long waitpid(long pid);
+void kexit(int status);
+int stop(long pid);
 
 #endif

@@ -8,6 +8,7 @@
 #include "plic.h"
 #include "timer.h"
 #include "thread.h"
+#include "syscall.h"
 
 const char *trap_txt =     
     "=== S-Mode trap ===\r\n";
@@ -38,11 +39,6 @@ void
 clockintr()
 {
   sbi_set_timer(rdtime() + TIMER_FREQ);
-}
-
-void init_frame() {
-  userframe = (struct trapframe*) alloc_by_size(PAGE_SIZE);
-  w_sscratch((uint64_t) userframe);
 }
 
 void 
@@ -78,19 +74,13 @@ usertrap(void)
   uint64_t stval = r_stval();
 
   // save user program counter.
-  userframe->epc = sepc;
+  struct thread *t = thread_current();
+  t->trapframe->epc = sepc;
 
   if(r_scause() == 8) {
     // system call
-
-    uartwrite_buf(trap_txt, 64);
-    uartwrite_buf(scause_txt, 16);
-    print_num(scause);
-    uartwrite_buf(sepc_txt, 16);
-    print_hex(sepc);
-    uartwrite_buf(stval_txt, 16);
-    print_num(stval);
-
+    t->trapframe->epc += 4;
+    syscall();
   } else if((which_dev = devintr()) == 0){
     // interrupt or trap from an unknown source
     uartwrite_buf("wrong intr", 16);
@@ -102,25 +92,20 @@ usertrap(void)
   prepare_return();
 }
 
-void proc_exec(void* proc_addr)
-{
-  extern char userret[];
-  userframe->sp = (uint64_t) alloc_by_size(PAGE_SIZE);;
-  userframe->epc = (uint64_t) proc_addr;
-  prepare_return();
-  ((void (*)(void))userret)();
-}
-
 void prepare_return(void) {
   intr_off();
 
-  userframe->kernel_trap = (uint64_t) usertrap;
+  struct thread* c = thread_current();
+  c->trapframe->kernel_trap = (uint64_t) usertrap;
+  c->trapframe->kernel_sp = c->kstack_base + PAGE_SIZE;
+  c->trapframe->kernel_ptr = (uint64_t) c;
   w_stvec((uint64_t) trampoline);
   unsigned long x = r_sstatus();
   x &= ~SSTATUS_SPP;
   x |= SSTATUS_SPIE; 
   w_sstatus(x);
-  w_sepc(userframe->epc);
+  w_sepc(c->trapframe->epc);
+  w_sscratch((uint64_t) c->trapframe);
 }
 
 int

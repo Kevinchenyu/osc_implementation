@@ -1,6 +1,6 @@
 # Context switch
 #
-#   void switch_to(struct thread* old, struct thread* new);
+#   void switch_to(struct context* old, struct context* new);
 # 
 # Save current registers in old. Load from new.	
 

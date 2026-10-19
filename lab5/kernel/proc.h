@@ -1,12 +1,30 @@
 #ifndef PROC_H
 #define PROC_H
 
+struct context {
+  uint64_t ra;
+  uint64_t sp;
+
+  uint64_t s0;
+  uint64_t s1;
+  uint64_t s2;
+  uint64_t s3;
+  uint64_t s4;
+  uint64_t s5;
+  uint64_t s6;
+  uint64_t s7;
+  uint64_t s8;
+  uint64_t s9;
+  uint64_t s10;
+  uint64_t s11;
+};
+
 struct trapframe {
   /*   0 */ uint64_t kernel_satp;   // kernel page table
   /*   8 */ uint64_t kernel_sp;     // top of process's kernel stack
   /*  16 */ uint64_t kernel_trap;   // usertrap()
   /*  24 */ uint64_t epc;           // saved user program counter
-  /*  32 */ uint64_t kernel_hartid; // saved kernel tp
+  /*  32 */ uint64_t kernel_ptr; // saved kernel tp
   /*  40 */ uint64_t ra;
   /*  48 */ uint64_t sp;
   /*  56 */ uint64_t gp;

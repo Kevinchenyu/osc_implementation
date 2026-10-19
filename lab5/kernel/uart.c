@@ -96,7 +96,7 @@ void init_base_addr(uintptr_t addr) {
 int uartwrite_buf(const char buf[], int n) {
     int i = 0;
     while (buf[i] != '\0') {
-        if (i > n) 
+        if (i >= n) 
             break;
         uartputc(buf[i]);
         i++;
@@ -114,12 +114,9 @@ int uartputc(char c) {
 
 int uartread(char buf[], int max_len) {
     int i = 0;
-    while (i < max_len - 1) {
-        int c = uartgetc();
+    while (i < max_len) {
+        int c = uartgetc_async();
         if (c == -1) {
-            break;
-        }
-        if (c == '\n' || c == '\r') {
             break;
         }
         buf[i++] = c;

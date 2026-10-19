@@ -6,6 +6,7 @@
 #include "trap.h"
 #include "palloc.h"
 #include "timer.h"
+#include "thread.h"
 #include "../lib/string.h"
 
 static char read_buf[256];
@@ -32,7 +33,7 @@ const char *wrong_h_txt = "Wrong Header!\n";
 const char *un_txt = "Unknown command: ";
 const char *un_file_txt = "Unknown file: ";
 
-void exec_proc(const char* exec_file);
+int exec_proc(const char* exec_file);
 void print_msg(void* args);
 void set_timeout(char* cmd);
 
@@ -144,15 +145,8 @@ void open_shell() {
     }
 };
 
-void exec_proc(const char* exec_file) {
-    void* proc_addr = cpio_find_file_address(exec_file);
-    if (proc_addr == 0) {
-      uartwrite_buf(un_file_txt, 256);
-      uartwrite_buf(exec_file, 256);
-      print_next_line();
-    } else {
-      proc_exec(proc_addr);
-    }
+int exec_proc(const char* exec_file) {
+    return kfork_exec(exec_file);
 }
 
 void set_timeout(char* cmd) {

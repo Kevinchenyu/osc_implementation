@@ -28,6 +28,7 @@ uservec:
 
         # save user a0 in sscratch so
         # a0 can be used to get at TRAPFRAME.
+
         csrrw a0, sscratch, a0
 
         # each process has a separate p->trapframe memory area,
@@ -71,7 +72,7 @@ uservec:
         sd t0, 112(a0)
 
         # initialize kernel stack pointer, from p->trapframe->kernel_sp
-        #ld sp, 8(a0)
+        ld sp, 8(a0)
 
         # make tp hold the current hartid, from p->trapframe->kernel_hartid
         ld tp, 32(a0)
@@ -91,11 +92,11 @@ userret:
         # usertrap() returns here, with user satp in a0.
         # return from kernel to user.
 
-        csrrw a0, sscratch, a0
+        csrr a0, sscratch
 
         # restore all but a0 from TRAPFRAME
         ld ra, 40(a0)
-        #ld sp, 48(a0)
+        ld sp, 48(a0)
         ld gp, 56(a0)
         ld tp, 64(a0)
         ld t0, 72(a0)
@@ -126,7 +127,6 @@ userret:
         ld t6, 280(a0)
 
 	# restore user a0
-        csrw sscratch, a0
         ld a0, 112(a0)
         
         # return to user mode and user pc.

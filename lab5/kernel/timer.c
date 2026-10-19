@@ -10,6 +10,7 @@ static struct list_head timer_list;
 
 void timerinit() {
     INIT_LIST_HEAD(&timer_list);
+    sbi_set_timer(rdtime());
 }
 
 void add_timer(void (*callback)(void*), void* arg, int sec) {

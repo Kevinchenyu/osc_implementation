@@ -1,5 +1,4 @@
 #include "init.h"
-#include "shell.h"
 #include "palloc.h"
 #include "uart.h"
 #include "riscv.h"
@@ -19,14 +18,14 @@ int main(void) {
   init_uart_address();
   init_ramdisk_addr();
   init_page();
-  init_frame();
 
   timerinit();
   trapinit();
   plicinit();
   plicinithart();
   thread_init();
-  // open_shell();
+  
+  schedule();
 }
 
 void init_uart_address() {
