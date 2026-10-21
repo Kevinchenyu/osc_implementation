@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include "uart.h"
 #include "syscall.h"
+#include "video.h"
 
 #define MAXPATH      128
 
@@ -25,4 +26,17 @@ sys_uart_write(void)
     return -1;
   argint(1, &n);
   return uartwrite_buf(buf, n);
+}
+
+uint64_t
+sys_display(void)
+{
+  uint64_t img;
+  int width;
+  int height;
+  argaddr(0, &img);
+  argint(1, &width);
+  argint(2, &height);
+  video_bmp_display((unsigned int*) img, width, height);
+  return 0;
 }

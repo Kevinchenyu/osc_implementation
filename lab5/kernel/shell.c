@@ -174,7 +174,7 @@ void set_timeout(char* cmd) {
     char* msg_start = (char*) alloc_by_size(PAGE_SIZE);
     int len = strlen(c_arr[1]);
     memcpy(msg_start, c_arr[1], len + 1);
-    add_timer(&print_msg, (void*) msg_start, time);
+    // add_timer(&print_msg, (void*) msg_start, time);
 }
 
 void print_msg(void* args) {

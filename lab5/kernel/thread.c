@@ -30,7 +30,7 @@ void kill_zombies();
 static struct thread* thread_schedule_fifo();
 static void thread_enqueue(struct thread* t);
 
-void sleep(void *chan);
+void thread_sleep(void *chan);
 void wakeup(struct thread* t);
 
 int allocpid()
@@ -234,7 +234,7 @@ int kfork_exec(const char* path)
   t->trapframe->sp = t->ustack_base + USTACK_SIZE * PAGE_SIZE; 
   intr_off();
   thread_unblock(t);
-  sleep(t->parent);
+  thread_sleep(t->parent);
   intr_on();
   free(t);
   return 0;
@@ -254,7 +254,7 @@ long waitpid(long pid) {
   if(cur_node == &pa->child_l) {
     return -1;
   }
-  sleep(pa);
+  thread_sleep(pa);
   return ch->pid;
 }
 
@@ -296,7 +296,7 @@ int stop(long pid)
   // return -1;
 }
 
-void sleep(void *chan)
+void thread_sleep(void *chan)
 {
   struct thread *c = thread_current();
 

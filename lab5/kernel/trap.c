@@ -21,7 +21,6 @@ const char *stval_txt =
 const char *clock_txt =     
     "boot time: ";    
     
-#define TIMER_FREQ 10000000
 
 void kernelvec();
 
@@ -38,7 +37,13 @@ void trapinit(void)
 void
 clockintr()
 {
-  sbi_set_timer(rdtime() + TIMER_FREQ);
+  struct timer_t* t = get_first_timer();
+  uint64_t now = rdtime();
+  if (t != NULL && t->time > now)  {
+    list_del(&t->node);
+    thread_unblock(t->thread);
+  }
+  sbi_set_timer(now + TIMER_FREQ);
 }
 
 void 

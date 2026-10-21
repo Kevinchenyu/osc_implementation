@@ -14,6 +14,8 @@ extern uint64_t sys_fork(void);
 extern uint64_t sys_waitpid(void);
 extern uint64_t sys_exit(void);
 extern uint64_t sys_stop(void);
+extern uint64_t sys_display(void);
+extern uint64_t sys_usleep(void);
 
 static uint64_t (*syscalls[])(void) = {
 [SYS_getpid]     sys_getpid,
@@ -24,6 +26,8 @@ static uint64_t (*syscalls[])(void) = {
 [SYS_waitpid]    sys_waitpid,
 [SYS_exit]       sys_exit,
 [SYS_stop]       sys_stop,
+[SYS_display]    sys_display,
+[SYS_usleep]     sys_usleep,
 };
 
 static inline bool is_user_vaddr(uint64_t vaddr) {
@@ -49,6 +53,13 @@ static uint64_t argraw(int n)
     return t->trapframe->a5;
   }
   return -1;
+}
+
+// Fetch the nth 32-bit system call argument.
+void
+arguint(int n, uint32_t *ip)
+{
+  *ip = argraw(n);
 }
 
 // Fetch the nth 32-bit system call argument.

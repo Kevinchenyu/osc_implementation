@@ -24,7 +24,7 @@ $(TARGET_IMG): $(TARGET_ELF)
 	$(OBJCOPY) -O binary $< $@
 
 $(TARGET_ELF): $(OBJS)
-	$(LD) -T $(LINKER) -o $@ $^
+	$(LD) -T $(LINKER) -o $@ $^ /usr/lib/gcc/riscv64-unknown-elf/13.2.0/libgcc.a
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@

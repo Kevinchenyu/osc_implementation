@@ -81,3 +81,12 @@ int atoi(const char *s)
     n = n*10 + *s++ - '0';
   return n;
 }
+
+int strncmp(const char *p, const char *q, size_t n)
+{
+  while(n > 0 && *p && *p == *q)
+    n--, p++, q++;
+  if(n == 0)
+    return 0;
+  return (unsigned char)*p - (unsigned char)*q;
+}

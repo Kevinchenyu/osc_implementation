@@ -11,10 +11,13 @@
 #define SYS_waitpid 5
 #define SYS_exit 6
 #define SYS_stop 7
+#define SYS_display 8
+#define SYS_usleep 9
 
 
 void syscall(void);
 
+void arguint(int, uint32_t*);
 void argint(int, int*);
 void arglong(int, long*);
 int  argstr(int, char*, int);

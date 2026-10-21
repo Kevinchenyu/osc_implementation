@@ -4,7 +4,7 @@
 #include "sbi.h"
 #include "uart.h"
 
-#define TIMER_FREQ 10000000
+#define TIMER_MIROSEC 10000
 
 static struct list_head timer_list; 
 
@@ -13,11 +13,11 @@ void timerinit() {
     sbi_set_timer(rdtime());
 }
 
-void add_timer(void (*callback)(void*), void* arg, int sec) {
+void sleep(struct thread* thread, uint32_t microsec) {
+    thread->state = SLEEPING;
     struct timer_t* new_timer  = (struct timer_t*) alloc_by_size(sizeof(struct timer_t));
-    new_timer->callback = callback;
-    new_timer->arg = arg;
-    new_timer->time = rdtime() + TIMER_FREQ * sec;
+    new_timer->thread = thread;
+    new_timer->time = rdtime() + TIMER_MIROSEC * microsec;
     struct list_head* cur_node = timer_list.next;
     struct timer_t* timer;
     while (cur_node != &timer_list) {
@@ -28,8 +28,6 @@ void add_timer(void (*callback)(void*), void* arg, int sec) {
         cur_node = cur_node->next;
     }
     list_add(&new_timer->node, cur_node->prev);
-    timer = list_first_entry(&timer_list, struct timer_t, node);
-    sbi_set_timer(timer->time);
 }
 
 struct timer_t* get_first_timer() {

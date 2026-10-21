@@ -1,5 +1,6 @@
 #include "thread.h"
 #include "syscall.h"
+#include "timer.h"
 
 #define MAXPATH      128   // maximum file path name
 
@@ -47,4 +48,13 @@ sys_stop(void)
   long pid;
   arglong(0, &pid);
   return stop(pid);
+}
+
+uint64_t
+sys_usleep(void)
+{
+  uint32_t usec;
+  arguint(0, &usec);
+  sleep(thread_current(), usec);
+  return 0;
 }

@@ -7,6 +7,7 @@
 #include "plic.h"
 #include "timer.h"
 #include "thread.h"
+#include "video.h"
 #include "../lib/libfdt.h"
 
 __attribute__ ((aligned (16))) char stack_start[1<< 14];
@@ -19,6 +20,7 @@ int main(void) {
   init_ramdisk_addr();
   init_page();
 
+  video_init();
   timerinit();
   trapinit();
   plicinit();
