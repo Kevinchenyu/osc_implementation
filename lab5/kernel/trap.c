@@ -43,7 +43,7 @@ clockintr()
     list_del(&t->node);
     thread_unblock(t->thread);
   }
-  sbi_set_timer(now + TIMER_FREQ);
+  sbi_set_timer(now + TIMER_FREQ * 2);
 }
 
 void 

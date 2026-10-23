@@ -16,6 +16,9 @@ extern uint64_t sys_exit(void);
 extern uint64_t sys_stop(void);
 extern uint64_t sys_display(void);
 extern uint64_t sys_usleep(void);
+extern uint64_t sys_signal(void);
+extern uint64_t sys_sigreturn(void);
+extern uint64_t sys_kill(void);
 
 static uint64_t (*syscalls[])(void) = {
 [SYS_getpid]     sys_getpid,
@@ -28,6 +31,9 @@ static uint64_t (*syscalls[])(void) = {
 [SYS_stop]       sys_stop,
 [SYS_display]    sys_display,
 [SYS_usleep]     sys_usleep,
+[SYS_signal]     sys_signal,
+[SYS_sigreturn]  sys_sigreturn,
+[SYS_kill]       sys_kill,
 };
 
 static inline bool is_user_vaddr(uint64_t vaddr) {

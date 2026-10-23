@@ -1,6 +1,7 @@
 #include "thread.h"
 #include "syscall.h"
 #include "timer.h"
+#include "signal.h"
 
 #define MAXPATH      128   // maximum file path name
 
@@ -57,4 +58,32 @@ sys_usleep(void)
   arguint(0, &usec);
   sleep(thread_current(), usec);
   return 0;
+}
+
+uint64_t
+sys_signal(void)
+{
+  long pid;
+  uint64_t handler;
+  arglong(0, &pid);
+  argaddr(1, &handler);
+  signal(pid, handler);
+  return 0;
+}
+
+uint64_t
+sys_sigreturn(void)
+{
+  sigreturn();
+  return 0;
+}
+
+uint64_t
+sys_kill(void)
+{
+  long pid;
+  int signum;
+  arglong(0, &pid);
+  arguint(1, &signum);
+  return kill(pid,signum);
 }

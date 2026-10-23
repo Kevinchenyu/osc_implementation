@@ -5,12 +5,14 @@
 #include "ramdisk.h"
 #include "../lib/string.h"
 #include "shell.h"
+#include "signal.h"
 
 #define KSTACK_SIZE 1
 #define USTACK_SIZE 1
 
 void switch_to(struct context*, struct context*);
 
+static struct list_head all_list;
 static struct list_head ready_list;
 
 static struct list_head zombie_list;
@@ -42,11 +44,12 @@ int allocpid()
 }
 
 void thread_init() {
-    init_thread = thread_create(&idle);
+    INIT_LIST_HEAD(&all_list);
     INIT_LIST_HEAD(&ready_list);
     INIT_LIST_HEAD(&zombie_list);
+    // init_thread = thread_create(&idle);
     idle_thread = thread_create(&idle);
-    w_tp((uint64_t) init_thread);
+    w_tp((uint64_t) idle_thread);
     struct thread* shell = thread_create(&open_shell);
     thread_enqueue(shell);
     intr_on();
@@ -55,6 +58,18 @@ void thread_init() {
 struct thread* thread_current() {
     struct thread* c = (struct thread*) r_tp();
     return c;
+}
+
+struct thread* find_by_pid(long pid) {
+  struct list_head* cur_node = all_list.next;
+  struct thread* t;
+  while (cur_node != &all_list) {
+    t = list_entry(cur_node, struct thread, all_node);
+    if (t->pid == pid)
+      return t;
+    cur_node = cur_node->next;
+  }
+  return NULL;
 }
 
 struct thread* thread_create(void (*func)(void)) {
@@ -76,13 +91,20 @@ struct thread* thread_create(void (*func)(void)) {
     INIT_LIST_HEAD(&new_thread->child_l);
     INIT_LIST_HEAD(&new_thread->node);
     INIT_LIST_HEAD(&new_thread->child_node);
+    INIT_LIST_HEAD(&new_thread->all_node);
+    list_add_tail(&new_thread->all_node, &all_list);
     new_thread->pid = allocpid();
+    new_thread->sig_pending = 0;
+    new_thread->pending_signum = 0;
     new_thread->context.ra = (uintptr_t) thread_start;
     new_thread->context.sp = (uintptr_t) kstack_ptr + PAGE_SIZE;
     new_thread->kstack_base = (uintptr_t) kstack_ptr;
     new_thread->kstack_size = KSTACK_SIZE * PAGE_SIZE;
     new_thread->func = func;
     new_thread->state = RUNNABLE;
+    for (int i = 0; i < SIGNUM; i++) {
+      new_thread->sig_handler[i] = 0;
+    }
     return new_thread;
 }
 
@@ -137,6 +159,7 @@ void thread_exit() {
         else  
           ch->parent = NULL;
   }
+  list_del(&c->all_node);
   schedule();
 }
 
@@ -203,6 +226,9 @@ long kfork() {
     free(ch);
     return -1;
   }
+  for (int i = 0; i < SIGNUM; i++) {
+    ch->sig_handler[i] = pa->sig_handler[i];
+  } 
   *(ch->trapframe) = *(pa->trapframe);
   ch->ustack_base = (uint64_t) ustack_base;
   ch->trapframe->sp = (pa->trapframe->sp - pa->ustack_base) + ch->ustack_base;
@@ -279,21 +305,12 @@ void kexit(int status)
 // stop the process with the given pid.
 int stop(long pid)
 {
-  // struct thread *t;
-  // for(p = proc; p < &proc[NPROC]; p++){
-  //   acquire(&p->lock);
-  //   if(p->pid == pid){
-  //     p->killed = 1;
-  //     if(p->state == SLEEPING){
-  //       // Wake process from sleep().
-  //       p->state = RUNNABLE;
-  //     }
-  //     release(&p->lock);
-  //     return 0;
-  //   }
-  //   release(&p->lock);
-  // }
-  // return -1;
+  printk("stop");
+  struct thread* target = find_by_pid(pid);
+  if (target == NULL) 
+    return -1;
+  target->state = STOPPED;
+  return 0;
 }
 
 void thread_sleep(void *chan)

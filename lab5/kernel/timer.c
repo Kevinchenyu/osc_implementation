@@ -28,6 +28,7 @@ void sleep(struct thread* thread, uint32_t microsec) {
         cur_node = cur_node->next;
     }
     list_add(&new_timer->node, cur_node->prev);
+    schedule();
 }
 
 struct timer_t* get_first_timer() {

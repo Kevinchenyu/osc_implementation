@@ -5,7 +5,9 @@
 #include "proc.h"
 #include "../lib/list.h"
 
-enum threadstate { UNUSED, USED, SLEEPING, RUNNABLE, RUNNING, ZOMBIE };
+#define SIGNUM 16
+
+enum threadstate { STOPPED, SLEEPING, RUNNABLE, RUNNING, ZOMBIE };
 
 struct thread {
     struct context context;
@@ -18,7 +20,11 @@ struct thread {
     uint64_t ustack_base;
     int exit_code;
     void* chan;
+    int sig_pending;
+    int pending_signum;
+    uint64_t sig_handler[SIGNUM];
     struct thread* parent;
+    struct list_head all_node;
     struct list_head child_l; // child process
     struct list_head node;
     struct list_head child_node;
@@ -37,5 +43,6 @@ int kfork_exec(const char* path);
 long waitpid(long pid);
 void kexit(int status);
 int stop(long pid);
+struct thread* find_by_pid(long pid);
 
 #endif
