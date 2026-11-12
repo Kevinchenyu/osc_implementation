@@ -7,6 +7,7 @@
 #include "sbi.h"
 #include "plic.h"
 #include "timer.h"
+#include "vm.h"
 #include "thread.h"
 #include "syscall.h"
 
@@ -20,7 +21,6 @@ const char *stval_txt =
     "stval: ";    
 const char *clock_txt =     
     "boot time: ";    
-    
 
 void kernelvec();
 
@@ -32,6 +32,7 @@ void trapinit(void)
 {
   w_stvec((uint64_t)kernelvec);
   w_sie(r_sie() | SIE_STIE | SIE_SEIE);
+  init_kernel_space(TRAMPOLINE, vtop((uint64_t)trampoline), PAGE_SIZE);
 }
 
 void
@@ -95,22 +96,29 @@ usertrap(void)
     yield();
 
   prepare_return();
+
+  uint64_t satp = MAKE_SATP(vtop((uint64_t)t->pagetable));
+  return satp;
 }
 
 void prepare_return(void) {
   intr_off();
 
   struct thread* c = thread_current();
+
+  uint64_t trampoline_uservec = TRAMPOLINE + (uservec - trampoline);
+
+  c->trapframe->kernel_satp = r_satp();
   c->trapframe->kernel_trap = (uint64_t) usertrap;
   c->trapframe->kernel_sp = c->kstack_base + PAGE_SIZE;
   c->trapframe->kernel_ptr = (uint64_t) c;
-  w_stvec((uint64_t) trampoline);
+  w_stvec(trampoline_uservec);
   unsigned long x = r_sstatus();
   x &= ~SSTATUS_SPP;
   x |= SSTATUS_SPIE; 
   w_sstatus(x);
   w_sepc(c->trapframe->epc);
-  w_sscratch((uint64_t) c->trapframe);
+  // w_sscratch((uint64_t) c->trapframe);
 }
 
 int

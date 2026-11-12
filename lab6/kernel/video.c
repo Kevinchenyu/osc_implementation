@@ -3,6 +3,8 @@
 #include <stdint.h>
 #include "video.h"
 #include "palloc.h"
+#include "uart.h"
+#include "riscv.h"
 #include "vm.h"
 #include "../lib/string.h"
 
@@ -10,6 +12,7 @@
 #define FB_WIDTH  1920
 #define FB_HEIGHT 1080
 #define FB_BPP    4
+#define FB_SIZE   (FB_WIDTH * FB_HEIGHT)
 #define XRGB8888  875713112
 
 #define QEMU_PACKED __attribute__((packed))
@@ -64,7 +67,7 @@ static void fw_cfg_dma_transfer(void* address,
     struct FWCfgDmaAccess access = {
         .control = bswap32(control),
         .length = bswap32(length),
-        .address = bswap64((uint64_t)address),
+        .address = bswap64(vtop((uint64_t)address)),
     };
     *FW_CFG_DMA = bswap64(vtop((uint64_t)&access));
     while (bswap32(access.control) & ~FW_CFG_DMA_CTL_ERROR)
@@ -117,7 +120,7 @@ static void flush_dcache(void* addr, unsigned long len) {
 void video_init() {
     init_mmio_addr(FW_CFG_BASE, PAGE_SIZE);
     uint64_t sz = FB_WIDTH * FB_HEIGHT * FB_BPP;
-    init_mmio_addr(FB_BASE, sz);
+    init_dma_addr(FB_BASE, sz);
     struct RAMFBCfg cfg = {
         .addr = bswap64(FB_BASE),
         .fourcc = bswap32(XRGB8888),
@@ -132,7 +135,7 @@ void video_init() {
 }
 
 void video_bmp_display(unsigned int* bmp_image, int width, int height) {
-    unsigned int* fb = (unsigned int*)FB_BASE;
+    unsigned int* fb = (unsigned int*) ptov((uint64_t)FB_BASE);
     int start_x = (FB_WIDTH - width) / 2;
     int start_y = (FB_HEIGHT - height) / 2;
     for (int y = 0; y < height; y++) {

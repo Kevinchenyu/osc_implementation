@@ -27,6 +27,6 @@ uint32_t cpio_find_file(char* file_name, char* read_buf);
 char* cpio_get_data(const struct cpio_newc_header* header);
 const char* cpio_get_name(const struct cpio_newc_header* header);
 void cpio_read_all_file(const char* read_buf[], int* size);
-void* cpio_find_file_address(const char* file_name);
+void* cpio_find_file_address(const char* file_name, uint32_t* filesize);
 
 #endif

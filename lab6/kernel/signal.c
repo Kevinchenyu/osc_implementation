@@ -1,5 +1,6 @@
 #include "signal.h"
 #include "uart.h"
+#include "vm.h"
 #include "thread.h"
 
 extern char sigreturn_trap[];

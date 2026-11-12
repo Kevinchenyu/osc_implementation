@@ -6,6 +6,8 @@
 #include "trap.h"
 #include "palloc.h"
 #include "timer.h"
+#include "vm.h"
+#include "video.h"
 #include "thread.h"
 #include "../lib/string.h"
 
@@ -136,7 +138,7 @@ void open_shell() {
                 if (cmd_size != 2)
                     break;
                 set_timeout(c_arr[1]);
-                break;       
+                break;
             default:
                 uartwrite_buf(un_txt, 256);
                 uartwrite_buf(read_buf, 256);

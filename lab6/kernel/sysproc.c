@@ -1,7 +1,8 @@
-#include "thread.h"
 #include "syscall.h"
 #include "timer.h"
 #include "signal.h"
+#include "vm.h"
+#include "thread.h"
 
 #define MAXPATH      128   // maximum file path name
 

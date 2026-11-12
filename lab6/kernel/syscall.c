@@ -1,6 +1,6 @@
 #include "syscall.h"
+#include "vm.h"
 #include "thread.h"
-#include <stdbool.h>
 #include "uart.h"
 #include "../lib/string.h"
 
@@ -106,9 +106,26 @@ int
 fetchstr(uint64_t addr, char *buf, int max)
 {
   struct thread* t = thread_current();
+  if (is_user_vaddr(addr) ) {
+    if (copyinstr(t->pagetable, buf, addr, max) == 0);
+      return strlen(buf);
+    // memcpy(buf, (void*) addr, max);
+  }
+  return -1;
+}
+
+int
+fetchaddr(int n, uint64_t* kva)
+{
+  uint64_t addr;
+  argaddr(n, &addr);
+  struct thread* t = thread_current();
   if (is_user_vaddr(addr)) {
-    memcpy(buf, (void*) addr, max);
-    return strlen(buf);
+    uint64_t kv_addr = useraddr_trans(t->pagetable, addr);
+    if (kv_addr != 0) {
+      *kva = kv_addr;
+      return 0;
+    }
   }
   return -1;
 }

@@ -1,6 +1,8 @@
 #include "timer.h"
 #include "palloc.h"
 #include "riscv.h"
+#include "vm.h"
+#include "thread.h"
 #include "sbi.h"
 #include "uart.h"
 

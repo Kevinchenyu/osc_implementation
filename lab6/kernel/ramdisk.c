@@ -9,6 +9,7 @@ static void* base_addr_end = (void*) 0;
 
 static uint32_t hex_to_int(const char *str, int len);
 static void* cpio_next_entry(const struct cpio_newc_header* header);
+uint32_t cpio_get_filesize(const struct cpio_newc_header* header);
 
 static inline uint8_t* align4(uint8_t* ptr)
 {
@@ -60,13 +61,14 @@ uint32_t cpio_find_file(char* file_name, char* read_buf) {
     return 0;
 }
 
-void* cpio_find_file_address(const char* file_name) {
+void* cpio_find_file_address(const char* file_name, uint32_t* filesize) {
     const struct cpio_newc_header* header = (const struct cpio_newc_header*) base_addr_start;
     char* addr;
     const char* name = ".";
     while (strcmp(name, cpio_end_text) != 0 && (void *)header < base_addr_end) {
         if (strcmp(name, file_name) == 0) {
             addr = cpio_get_data(header);
+            *filesize = cpio_get_filesize(header);
             return (void *) addr;
         } 
         void* next_entry = cpio_next_entry(header);
@@ -101,6 +103,11 @@ char* cpio_get_data(const struct cpio_newc_header* header) {
     ptr+= namesize;
     ptr = align4(ptr);
     return (char *) ptr;
+}
+
+uint32_t cpio_get_filesize(const struct cpio_newc_header* header) {
+    uint32_t filesize = hex_to_int(header->c_filesize, 8);
+    return filesize;
 }
 
 static uint32_t hex_to_int(const char *str, int len)

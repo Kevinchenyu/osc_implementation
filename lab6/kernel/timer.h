@@ -2,11 +2,12 @@
 #define TIMER_H
 
 #include <stdint.h>
-#include "thread.h"
 #include "../lib/list.h"
 
 #define TIMER_FREQ 10000000
 #define TIMER_INTR_FREQ 312500
+
+struct thread;
 
 struct timer_t {
     struct thread* thread;

@@ -12,7 +12,7 @@
 
 #include "riscv.h"
 
-#.section trampsec
+.section trampsec
 .globl trampoline
 .globl usertrap
 trampoline:
@@ -28,12 +28,12 @@ uservec:
 
         # save user a0 in sscratch so
         # a0 can be used to get at TRAPFRAME.
-
-        csrrw a0, sscratch, a0
+        csrw sscratch, a0
 
         # each process has a separate p->trapframe memory area,
         # but it's mapped to the same virtual address
         # (TRAPFRAME) in every process's user page table.
+        li a0, TRAPFRAME
         
         # save the user registers in TRAPFRAME
         sd ra, 40(a0)
@@ -74,7 +74,7 @@ uservec:
         # initialize kernel stack pointer, from p->trapframe->kernel_sp
         ld sp, 8(a0)
 
-        # make tp hold the current hartid, from p->trapframe->kernel_hartid
+        # make tp hold the current hartid, from p->trapframe->kernel_ptr
         ld tp, 32(a0)
 
         # load the address of usertrap(), from p->trapframe->kernel_trap
@@ -83,16 +83,23 @@ uservec:
         # fetch the kernel page table address, from p->trapframe->kernel_satp.
         ld t1, 0(a0)
 
+        # install the kernel page table.
+        csrw satp, t1
+
+        sfence.vma zero, zero
+
         # call usertrap()
-        csrw sscratch, a0
         jalr t0
 
 .globl userret
 userret:
         # usertrap() returns here, with user satp in a0.
         # return from kernel to user.
+        sfence.vma zero, zero
+        csrw satp, a0
+        sfence.vma zero, zero
 
-        csrr a0, sscratch
+        li a0, TRAPFRAME
 
         # restore all but a0 from TRAPFRAME
         ld ra, 40(a0)

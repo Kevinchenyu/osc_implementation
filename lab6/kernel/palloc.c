@@ -74,7 +74,7 @@ static void free_pages_print(uint32_t idx, uint32_t order);
 static struct page* allocate_by_page_order(uint32_t order);
 static void init_slab_head(struct slab* slab, uint32_t size);
 static void* allocate_by_slab(uint32_t size);
-static void free_by_slab(uint32_t idx);
+static void free_by_slab(uint32_t idx, void* addr_pa);
 static uint32_t get_slab_pool_idx(size_t size);
 
 static struct memregion reserved;
@@ -86,7 +86,11 @@ uint32_t page_to_index(struct page* page) {
   return page - memory_pool.pages;
 }
 
-void* page_to_addr(struct page* page) {
+void* page_to_pa_addr(struct page* page) {
+  return (void*) ptov(PFN_TO_ADDR(memory_pool.base, page - memory_pool.pages));
+}
+
+void* page_to_va_addr(struct page* page) {
   return (void*) ptov(PFN_TO_ADDR(memory_pool.base, page - memory_pool.pages));
 }
 
@@ -177,9 +181,9 @@ void pool_init(uintptr_t base_addr, uint32_t size) {
   memory_pool.end = real_base + real_sz;
 
   // init remain pgtable
-  uintptr_t cur_addr = real_base + NUM_INIT_PAGES * PMD_SIZE;
+  uintptr_t cur_addr = KERNEL_BASE + NUM_INIT_PAGES * PMD_SIZE;
   while (cur_addr < memory_pool.end) {
-    init_kernel_space(cur_addr);
+    init_address_space(ptov(cur_addr), cur_addr);
     cur_addr += PMD_SIZE;
   }
 
@@ -221,16 +225,17 @@ void free_init() {
 
 void free(void* ptr) {
   uintptr_t addr = (uintptr_t) ptr;
-  if (addr < memory_pool.base || addr > memory_pool.end)
+  void* addr_start = (void*) ALIGN_DOWN(addr);
+  uint64_t addr_pa = vtop((uint64_t) addr_start);
+  if (addr_pa < memory_pool.base || addr_pa > memory_pool.end)
     return;
-  void* addr_start = (void*) ALIGN_DOWN(ptr);
-  int idx = ADDR_TO_PFN(memory_pool.base, addr_start);
+  int idx = ADDR_TO_PFN(memory_pool.base, addr_pa);
   struct page *p = &memory_pool.pages[idx];
   if (p->type == PAGE_FREE) {
     return; 
   }  
   if (p->type == PAGE_SLAB) {
-    free_by_slab(idx);
+    free_by_slab(idx, addr_start);
   } else {
     uint8_t order = p->order; 
     free_pages_print(idx, order);
@@ -391,7 +396,7 @@ static void* allocate_by_slab(uint32_t pool_idx) {
     free_slab = &req_page->slab_info;
     free_slab->objects = slab_object_cnt[pool_idx];
     free_slab->inuse = 0;
-    free_slab->base = page_to_addr(req_page);
+    free_slab->base = page_to_va_addr(req_page);
     free_slab->pool = pool;
     list_add(&free_slab->node, &pool->free);
     init_slab_head(free_slab, slab_sizes[pool_idx]);
@@ -437,10 +442,14 @@ static void init_slab_head(struct slab* slab, uint32_t size) {
   *((void **) item) = NULL;
 }
 
-static void free_by_slab(uint32_t idx) {
+static void free_by_slab(uint32_t idx, void* addr_va) {
   struct page* p = &memory_pool.pages[idx];
   struct slab* slab = &p->slab_info;
   
+  void** cur_head = slab->head;
+  *(void**)addr_va = cur_head;
+  slab->head = (void**)addr_va;
+
   if (slab->inuse == slab->objects) {
     list_add(&slab->node, &slab->pool->free);
   }

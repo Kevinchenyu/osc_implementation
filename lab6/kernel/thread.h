@@ -12,6 +12,7 @@ enum threadstate { STOPPED, SLEEPING, RUNNABLE, RUNNING, ZOMBIE };
 struct thread {
     struct context context;
     struct trapframe* trapframe;
+    pagetable_t pagetable;       // User page table
     enum threadstate state;
     int pid;
     void (*func)(void);
@@ -44,5 +45,7 @@ long waitpid(long pid);
 void kexit(int status);
 int stop(long pid);
 struct thread* find_by_pid(long pid);
+bool load_file(uint32_t filesize, void* proc_addr, struct thread* t);
+bool setup_stack(pagetable_t pagetable, struct thread* t);
 
 #endif

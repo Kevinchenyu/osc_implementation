@@ -1,3 +1,4 @@
+#include "vm.h"
 #include "init.h"
 #include "palloc.h"
 #include "uart.h"
@@ -8,7 +9,6 @@
 #include "timer.h"
 #include "thread.h"
 #include "video.h"
-#include "vm.h"
 #include "../lib/libfdt.h"
 
 __attribute__ ((aligned (16))) char stack_start[1 << 14];

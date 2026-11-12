@@ -26,7 +26,7 @@ struct trapframe {
   /*   8 */ uint64_t kernel_sp;     // top of process's kernel stack
   /*  16 */ uint64_t kernel_trap;   // usertrap()
   /*  24 */ uint64_t epc;           // saved user program counter
-  /*  32 */ uint64_t kernel_ptr; // saved kernel tp
+  /*  32 */ uint64_t kernel_ptr;    // saved kernel thread*
   /*  40 */ uint64_t ra;
   /*  48 */ uint64_t sp;
   /*  56 */ uint64_t gp;

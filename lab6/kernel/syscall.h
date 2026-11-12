@@ -25,6 +25,7 @@ void argint(int, int*);
 void arglong(int, long*);
 int  argstr(int, char*, int);
 void argaddr(int, uint64_t*);
-int fetchstr(uint64_t addr, char *buf, int max);
+int fetchstr(uint64_t, char *, int);
+int fetchaddr(int, uint64_t*);
 
 #endif

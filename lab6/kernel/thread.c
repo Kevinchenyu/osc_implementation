@@ -1,3 +1,4 @@
+#include "vm.h"
 #include "thread.h"
 #include "palloc.h"
 #include "riscv.h"
@@ -7,8 +8,8 @@
 #include "shell.h"
 #include "signal.h"
 
-#define KSTACK_SIZE 1
-#define USTACK_SIZE 1
+
+extern char trampoline[];
 
 void switch_to(struct context*, struct context*);
 
@@ -31,6 +32,7 @@ void thread_exit();
 void kill_zombies();
 static struct thread* thread_schedule_fifo();
 static void thread_enqueue(struct thread* t);
+pagetable_t thread_pagetable(struct thread *t);
 
 void thread_sleep(void *chan);
 void wakeup(struct thread* t);
@@ -77,13 +79,13 @@ struct thread* thread_create(void (*func)(void)) {
     if (new_thread == NULL) {
         return NULL;
     }
-    void* kstack_ptr = (void*) alloc_by_size(PAGE_SIZE);
+    void* kstack_ptr = alloc_by_size(PAGE_SIZE);
     if (kstack_ptr == NULL) {
         free(new_thread);
         return NULL;
     }
     // Allocate a trapframe page.
-    if((new_thread->trapframe = (struct trapframe *)alloc_by_size(sizeof(struct trapframe))) == NULL){
+    if((new_thread->trapframe = (struct trapframe *)alloc_by_size(PAGE_SIZE)) == NULL){
       free(kstack_ptr);
       free(new_thread);
       return NULL;
@@ -116,6 +118,37 @@ void thread_unblock(struct thread* t) {
   w_sstatus(status);
 }
 
+
+// Create a user page table for a given process, with no user memory,
+// but with trampoline and trapframe pages.
+pagetable_t
+thread_pagetable(struct thread *t)
+{
+  pagetable_t pagetable;
+
+  // An empty page table.
+  pagetable = upagetable_create();
+  if(pagetable == 0)
+    return 0;
+
+  // map the trampoline code (for system call return)
+  // at the highest user virtual address.
+  // only the supervisor uses it, on the way
+  // to/from user space, so not PTE_U.
+  if(!pagetable_set_page(pagetable, TRAMPOLINE, vtop((uint64_t)trampoline), PTE_R | PTE_X)){
+    free_table(pagetable);
+    return 0;
+  }
+
+  // map the trapframe page just below the trampoline page, for
+  // trampoline.S.
+  if(!pagetable_set_page(pagetable, TRAPFRAME, vtop((uint64_t)(t->trapframe)), PTE_R | PTE_W) < 0){
+    free_table(pagetable);
+    return 0;
+  }
+  return pagetable;
+}
+
 void idle() {
     while (1) {
         intr_on();
@@ -139,7 +172,10 @@ void process_start(void)
   struct thread* c = thread_current();
   // return to user space
   prepare_return();
-  ((void (*)(void))userret)();
+  uint64_t pg_pa = vtop((uint64_t) (c->pagetable));
+  uint64_t satp = MAKE_SATP(pg_pa);
+  uint64_t trampoline_userret = TRAMPOLINE + (userret - trampoline);
+  ((void (*)(uint64_t))trampoline_userret)(satp);
 }
 
 void thread_exit() {
@@ -205,12 +241,15 @@ void yield(void)
 
 int kexec(const char* path)
 {
-  void* proc_addr = cpio_find_file_address(path);
+  uint32_t filesize;
+  void* proc_addr = cpio_find_file_address(path, &filesize);
   if (proc_addr == 0)
     return -1;
   struct thread* t = thread_current();
-  t->trapframe->epc = (uint64_t) proc_addr;
-  t->trapframe->sp = t->ustack_base + USTACK_SIZE * PAGE_SIZE; 
+  bool success = true;
+  success = load_file(filesize, proc_addr, t);
+  if (!success)
+    return -1;
   return 0;
 }
 
@@ -226,12 +265,37 @@ long kfork() {
     free(ch);
     return -1;
   }
+  ch->ustack_base = (uint64_t) ustack_base;
+  pagetable_t new_pgtbl = dup_pgtble(pa->pagetable);
+  if (new_pgtbl == 0) {
+    free((void*) ch->ustack_base);
+    free((void*) ch->kstack_base);
+    free(ch);
+    return -1;
+  }
+   // map the trapframe page just below the trampoline page, for
+  // trampoline.S.
+  if(!pagetable_set_page(new_pgtbl, TRAPFRAME, vtop((uint64_t)(ch->trapframe)), PTE_R | PTE_W) < 0){
+    free_table(new_pgtbl);
+    free((void*) ch->ustack_base);
+    free((void*) ch->kstack_base);
+    free(ch);
+    return -1;
+  }
+  ch->pagetable = new_pgtbl;
+  bool success = setup_stack(new_pgtbl, ch);
+  if (!success) {
+    free_table(new_pgtbl);
+    free((void*) ch->ustack_base);
+    free((void*) ch->kstack_base);
+    free(ch);
+    return false;
+  }
   for (int i = 0; i < SIGNUM; i++) {
     ch->sig_handler[i] = pa->sig_handler[i];
   } 
   *(ch->trapframe) = *(pa->trapframe);
-  ch->ustack_base = (uint64_t) ustack_base;
-  ch->trapframe->sp = (pa->trapframe->sp - pa->ustack_base) + ch->ustack_base;
+  ch->trapframe->sp = pa->trapframe->sp;
   memcpy((void*)ch->ustack_base, (void*)pa->ustack_base, USTACK_SIZE*PAGE_SIZE);
   ch->trapframe->a0 = 0;
   ch->parent = pa;
@@ -242,7 +306,8 @@ long kfork() {
 
 int kfork_exec(const char* path)
 {
-  void* proc_addr = cpio_find_file_address(path);
+  uint32_t filesize;
+  void* proc_addr = cpio_find_file_address(path, &filesize);
   if (proc_addr == 0)
     return -1;
   struct thread* t = thread_create(&process_start);
@@ -254,16 +319,73 @@ int kfork_exec(const char* path)
     free(t);
     return -1;
   }
-  t->parent = thread_current();
   t->ustack_base = (uint64_t) ustack_base;
-  t->trapframe->epc = (uint64_t) proc_addr;
-  t->trapframe->sp = t->ustack_base + USTACK_SIZE * PAGE_SIZE; 
+  t->pagetable = 0;
+  bool success = load_file(filesize, proc_addr, t);
+  if (!success) {
+    free((void*)t->ustack_base);
+    free((void*)t->kstack_base);
+    free(t);
+    return -1;
+  }
+  t->parent = thread_current();
   intr_off();
   thread_unblock(t);
   thread_sleep(t->parent);
   intr_on();
   free(t);
   return 0;
+}
+
+// create new pgtble and replace after success
+bool load_file(uint32_t filesize, void* proc_addr, struct thread* t) {
+  pagetable_t pagetable = thread_pagetable(t);
+  if (pagetable == 0)
+    return false;
+  void* dup_addr_start = alloc_by_size(filesize);
+  if (dup_addr_start == NULL) {
+    free_table(pagetable);
+    return false;
+  }
+  memcpy(dup_addr_start, proc_addr, filesize);
+  uint64_t sz;
+  uint64_t uva = USER_VA_BASE;
+  uint64_t upa = vtop((uint64_t) dup_addr_start);
+  bool success;
+  for (sz = 0; sz < filesize; sz+= PAGE_SIZE) {
+    success = pagetable_set_page(pagetable, uva, upa, PTE_U | PTE_R | PTE_X);
+    if (!success) {
+      free_table(pagetable);
+      return false;
+    }
+    uva += PAGE_SIZE;
+    upa += PAGE_SIZE;
+  }
+  success = setup_stack(pagetable, t);
+  if (!success) {
+    free_table(pagetable);
+    return false;
+  }
+  if (t->pagetable != 0)
+    free_table(t->pagetable);
+  t->pagetable = pagetable;
+  t->trapframe->epc = (uint64_t) USER_VA_BASE;
+  return true;
+}
+
+bool setup_stack(pagetable_t pagetable, struct thread* t)
+{
+  bool success = true;
+  for (int i = 0; i < USTACK_SIZE; i++) {
+    uint64_t stack_cur_pa = t->ustack_base + i * PAGE_SIZE;
+    uint64_t stack_cur_va = USER_STACK_BASE + i* PAGE_SIZE;
+    memset((void*) stack_cur_pa, 0, PAGE_SIZE);
+    success = pagetable_set_page(pagetable, stack_cur_va, vtop(stack_cur_pa), PTE_R | PTE_W | PTE_U);
+    if (!success)
+      break;
+  } 
+  t->trapframe->sp = USER_STACK_TOP; 
+  return success;
 }
 
 long waitpid(long pid) {

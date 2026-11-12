@@ -8,7 +8,13 @@ SECTIONS {
 
     .text : { *(.text) } 
     .rodata : { *(.rodata) } 
+
     . = ALIGN(0x1000);
+    .trampoline : {
+        *(trampsec)
+        . = ALIGN(0x1000);
+    }
+
     .data : { *(.data) } 
 
     . = ALIGN(8);

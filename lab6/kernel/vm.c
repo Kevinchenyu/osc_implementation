@@ -10,9 +10,11 @@ void initpage_table(pagetable_t pagetable, uint64_t pa);
 int kvmmap(pagetable_t kpgtbl, uint64_t va, uint64_t pa, uint64_t sz, int flags, int leaf_l);
 int map_pages(pagetable_t pagetable, uint64_t va, uint64_t pa, uint64_t size, int flags, int init, int leaf_l);
 pte_t* walk(pagetable_t pagetable, uint64_t va, int alloc, int init, int leaf_l);
+void free_pagetable(pagetable_t pagetable, int level);
+pagetable_t duplicate_pagetable(pagetable_t pagetable, int level);
 
 __attribute__((aligned(PAGE_SIZE)))
-static uint64_t init_pgd[512];
+static uint64_t kernel_pgd[512];
 
 extern char _kernel_end[];
 uint64_t addr_start_h;
@@ -29,15 +31,6 @@ uint64_t addr_start_i;
 
 #define PTE2PA(pte) (((pte) >> 10) << 12)
 #define PTE2VA(pte) ((((pte) >> 10) << 12) + VA_OFFSET)
-
-#define PTE_V (1L << 0) // valid
-#define PTE_R (1L << 1) // read
-#define PTE_W (1L << 2) // write
-#define PTE_X (1L << 3) // exec
-#define PTE_U (1L << 4) // user
-#define PTE_G (1L << 5) // global
-#define PTE_A (1L << 6) // access
-#define PTE_D (1L << 7) // dirty
 
 #define PTE_KERNEL (PTE_V | PTE_R | PTE_W | PTE_X | PTE_G | PTE_A | PTE_D)
 #define PTE_MMIO (PTE_V | PTE_R | PTE_W | PTE_G | PTE_A | PTE_D)
@@ -94,24 +87,33 @@ void setup_vm() {
   addr_start_h = (uint64_t) _kernel_end;
   addr_start_i = addr_start_h + PAGE_SIZE * NUM_INIT_PAGES;
   for (int i = 0; i < NUM_INIT_PAGES; i++) {
-    initpage_table((pagetable_t) init_pgd, KERNEL_BASE + i * PMD_SIZE);
+    initpage_table((pagetable_t) kernel_pgd, KERNEL_BASE + i * PMD_SIZE);
   }
-  w_satp_flush((uint64_t) init_pgd);
+  w_satp_flush((uint64_t) kernel_pgd);
 }
 
 uint64_t init_mmio_addr(uint64_t pa, uint64_t sz) {
   pa = ALIGN_DOWN(pa);
   uint64_t va = PA_TO_VA(pa);
   uint64_t total_sz = SZ_ALIGN_UP(sz);
-  kvmmap((pagetable_t) init_pgd, va, pa, total_sz, PTE_MMIO, 0);
+  kvmmap((pagetable_t) kernel_pgd, va, pa, total_sz, PTE_MMIO, 0);
   return va;
 };
 
-uint64_t init_kernel_space(uint64_t pa) {
-  pa = ALIGN_DOWN(pa);
+uint64_t init_dma_addr(uint64_t pa, uint64_t sz) {
+  pa = ALIGN_PMD_DOWN(pa);
   uint64_t va = PA_TO_VA(pa);
-  kvmmap((pagetable_t) init_pgd, va, pa, PMD_SIZE, PTE_KERNEL, 1);
+  uint64_t total_sz = SZ_ALIGN_UP(sz);
+  kvmmap((pagetable_t) kernel_pgd, va, pa, total_sz, PTE_MMIO, 1);
   return va;
+};
+
+void init_address_space(uint64_t va, uint64_t pa) {
+  kvmmap((pagetable_t) kernel_pgd, va, pa, PMD_SIZE, PTE_KERNEL, 1);
+};
+
+void init_kernel_space(uint64_t va, uint64_t pa, uint64_t sz) {
+  kvmmap((pagetable_t) kernel_pgd, va, pa, sz, PTE_KERNEL, 0);
 };
 
 void drop_identity_map(void)
@@ -119,7 +121,7 @@ void drop_identity_map(void)
     int idx;
     for (int i = 0; i < NUM_INIT_PAGES; i++) {
       idx = PX(2, KERNEL_BASE + i * PMD_SIZE);
-      init_pgd[idx] = 0;     
+      kernel_pgd[idx] = 0;     
     }
     asm("sfence.vma");
 }
@@ -155,7 +157,7 @@ void initpage_table(pagetable_t pagetable, uint64_t pa)
   cur_pagetable = (pagetable_t) PTE2PA(*pte);
   pte = &cur_pagetable[PX(1, va_identity)];
   if (!(*pte & PTE_V)) {
-    *pte = MAKE_PTE(pa, PTE_V | PTE_R | PTE_W | PTE_X | PTE_G | PTE_A | PTE_D);
+    *pte = MAKE_PTE(pa, PTE_KERNEL);
   }    
 
   // higher half
@@ -168,7 +170,7 @@ void initpage_table(pagetable_t pagetable, uint64_t pa)
   cur_pagetable = (pagetable_t) PTE2PA(*pte);
   pte = &cur_pagetable[PX(1, va_higer_half)];
   if (!(*pte & PTE_V)) {
-    *pte = MAKE_PTE(pa, PTE_V | PTE_R | PTE_W | PTE_X | PTE_G | PTE_A | PTE_D);
+    *pte = MAKE_PTE(pa, PTE_KERNEL);
   }    
 }
 
@@ -245,6 +247,121 @@ walkaddr(pagetable_t pagetable, uint64_t va)
     return 0;
   if((*pte & PTE_U) == 0)
     return 0;
-  pa = PTE2PA(*pte);
+  pa = PTE2VA(*pte);
   return pa;
+}
+
+// create an empty user page table.
+// returns 0 if out of memory.
+pagetable_t
+upagetable_create()
+{
+  pagetable_t pagetable;
+  pagetable = (pagetable_t) alloc_by_size(PAGE_SIZE);
+  if(pagetable == 0)
+    return 0;
+  memset(pagetable, 0, PAGE_SIZE);
+  return pagetable;
+}
+
+bool pagetable_set_page(pagetable_t pagetable, uint64_t uva_page, uint64_t kpa_page, int perm) {
+  int flags = PTE_USER | perm;
+  return map_pages(pagetable, uva_page, kpa_page, PAGE_SIZE, flags, 0, 0) == 0;
+}
+
+pagetable_t dup_pgtble(pagetable_t pagetable) {
+  return duplicate_pagetable(pagetable, 2);
+}
+
+pagetable_t duplicate_pagetable(pagetable_t pagetable, int level) {
+  pagetable_t dup_p = upagetable_create();
+  if (dup_p == 0)
+    return 0;
+  for(int i = 0; i < 512; i++) {
+    pte_t pte = pagetable[i];
+    if (!(pte & PTE_V))
+      continue;
+    if (!leaf(&pte)) {
+      pagetable_t child_p = (pagetable_t) PTE2VA(pte);
+      pagetable_t dup_c_p = duplicate_pagetable(child_p, level - 1);
+      if (dup_c_p == 0) {
+        free_pagetable(dup_p, level);
+        return 0;
+      }
+      dup_p[i] = MAKE_PTE(VA_TO_PA(dup_c_p), PTE_V);
+    } else {
+      dup_p[i] = pte;
+    }
+  }
+  return dup_p;
+}
+
+void free_table(pagetable_t pagetable) {
+  free_pagetable(pagetable, 2);
+}
+
+void free_pagetable(pagetable_t pagetable, int level) {
+  if (level == 0) {
+    free((void *)pagetable);
+    return;
+  }
+  for(int i = 0; i < 512; i++) {
+    pte_t pte = pagetable[i];
+    if ((pte & PTE_V) && (pte & PTE_LEAF) == 0) {
+      pagetable_t child_p = (pagetable_t) PTE2VA(pte);
+      free_pagetable(child_p, level - 1);
+      pagetable[i] = 0;
+    }
+  }
+  free((void*) pagetable);
+}
+
+uint64_t
+useraddr_trans(pagetable_t pagetable, uint64_t srcva)
+{
+  uint64_t n, uva0, kva0;
+  uva0 = ALIGN_DOWN(srcva);
+  kva0 = walkaddr(pagetable, uva0);
+  if(kva0 == 0)
+    return 0;
+  return kva0 + (srcva - uva0);
+}
+
+int
+copyinstr(pagetable_t pagetable, char *dst, uint64_t srcva, uint64_t max)
+{
+  uint64_t n, uva0, kva0;
+  int end = 0;
+
+  while(end == 0 && max > 0){
+    uva0 = ALIGN_DOWN(srcva);
+    kva0 = walkaddr(pagetable, uva0);
+    if(kva0 == 0)
+      return -1;
+    n = PAGE_SIZE - (srcva - uva0);
+    if(n > max)
+      n = max;
+
+    char *p = (char *) (kva0 + (srcva - uva0));
+    while(n > 0){
+      if(*p == '\0'){
+        *dst = '\0';
+        end = 1;
+        break;
+      } else {
+        *dst = *p;
+      }
+      --n;
+      --max;
+      p++;
+      dst++;
+    }
+
+    srcva = uva0 + PAGE_SIZE;
+  }
+  if(end){
+    return 0;
+  } else {
+    return -1;
+  }
 }

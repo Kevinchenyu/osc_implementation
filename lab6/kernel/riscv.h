@@ -11,17 +11,10 @@
 #define SSTATUS_UIE (1L << 0)  // User Interrupt Enable
 
 #define PGSHIFT 12
+#define PGSIZE (1 << PGSHIFT)
 
 #define SATP_SV39           (8UL << 60)
 #define MAKE_SATP(pgd_pa)   (SATP_SV39 | ((unsigned long)(pgd_pa) >> PGSHIFT))
-#define MAXVA (1L << (9 + 9 + 9 + 12 - 1))
-
-#define VA_OFFSET 0xffffffc000000000ULL
-
-#define KERNEL_BASE 0x80200000UL
-
-typedef uint64_t pte_t;
-typedef uint64_t* pagetable_t; 
 
 int cpuid(void);
 
@@ -252,3 +245,20 @@ w_satp_flush(uint64_t pgd)
 }
 
 #endif
+
+#define MAXVA (1L << (9 + 9 + 9 + 12 - 1))
+
+#define VA_OFFSET 0xffffffc000000000ULL
+
+#define KERNEL_BASE 0x80200000UL
+
+#define USER_VA_BASE 0x0UL
+#define USER_STACK_TOP 0x004000000000UL
+
+#define KSTACK_SIZE 1
+#define USTACK_SIZE 1
+
+#define USER_STACK_BASE (USER_STACK_TOP-USTACK_SIZE*4096)
+
+#define TRAMPOLINE (USER_STACK_BASE - 4096)
+#define TRAPFRAME (TRAMPOLINE - 4096)
