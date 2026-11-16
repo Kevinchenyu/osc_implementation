@@ -2,6 +2,7 @@
 #include "uart.h"
 #include "riscv.h"
 #include "palloc.h"
+#include "thread.h"
 #include "../lib/string.h"
 
 static int va_bound(uint64_t va);
@@ -364,4 +365,42 @@ copyinstr(pagetable_t pagetable, char *dst, uint64_t srcva, uint64_t max)
   } else {
     return -1;
   }
+}
+
+uint64_t
+vmfault(pagetable_t pagetable, uint64_t va, int read)
+{
+  uint64_t mem;
+  struct thread *t = thread_current();
+  
+  if (va >= t->va_cur_base)
+    return 0;
+  va = ALIGN_DOWN(va);
+  struct va_map* va_map;
+  if((va_map = find_vma(t, va)) == NULL) {
+    printk("[Segmentation fault]: Kill Process\n");
+    return 0;
+  }
+  printk("[Translation fault]: %lx\n", va);
+  mem = (uint64_t) alloc_by_size(PAGE_SIZE);
+  if(mem == 0)
+    return 0;
+  memset((void *) mem, 0, PAGE_SIZE);
+  if (map_pages(t->pagetable, va, vtop(mem), PAGE_SIZE, va_map->flags, 0, 0) != 0) {
+    free((void *)mem);
+    return 0;
+  }
+  return mem;
+}
+
+int
+ismapped(pagetable_t pagetable, uint64_t va) {
+  pte_t* pte = walk(pagetable, va, 0, 0, 0);
+  if (pte == 0) {
+    return 0;
+  }
+  if (*pte & PTE_V){
+    return 1;
+  }
+  return 0;
 }

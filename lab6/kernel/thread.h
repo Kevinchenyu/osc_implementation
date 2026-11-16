@@ -19,6 +19,8 @@ struct thread {
     uint64_t kstack_base;
     uint64_t kstack_size;
     uint64_t ustack_base;
+    uint64_t va_cur_base;
+    struct list_head va_maps;
     int exit_code;
     void* chan;
     int sig_pending;
@@ -47,5 +49,7 @@ int stop(long pid);
 struct thread* find_by_pid(long pid);
 bool load_file(uint32_t filesize, void* proc_addr, struct thread* t);
 bool setup_stack(pagetable_t pagetable, struct thread* t);
+void* mmap(void* addr, unsigned long length, int prot, int flags);
+struct va_map* find_vma(struct thread* t, uint64_t addr);
 
 #endif

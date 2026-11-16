@@ -104,10 +104,11 @@ void region_reserve(uintptr_t base, uintptr_t size) {
    uartwrite_buf("region_reserve\n", 32);
     if (size == 0) return;
 
-    if (base + size < base) return;
+    uintptr_t end = base + size;
+    // oversize
+    if (end < base) return;
 
     uintptr_t aligned_base = ALIGN_DOWN(base); 
-    uintptr_t end = base + size;
     uintptr_t aligned_end = ALIGN_UP(end);
 
     uintptr_t aligned_size = aligned_end - aligned_base;
@@ -235,7 +236,7 @@ void free(void* ptr) {
     return; 
   }  
   if (p->type == PAGE_SLAB) {
-    free_by_slab(idx, addr_start);
+    free_by_slab(idx, ptr);
   } else {
     uint8_t order = p->order; 
     free_pages_print(idx, order);

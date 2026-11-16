@@ -88,3 +88,21 @@ sys_kill(void)
   arguint(1, &signum);
   return kill(pid,signum);
 }
+
+uint64_t
+sys_mmap(void)
+{
+  uint64_t addr;
+  unsigned long length;
+  int prot;
+  int flags;
+  argaddr(0, &addr);
+  arglong(1, &length);
+  arguint(2, &prot);
+  if (prot & ~PROT_ALL)
+    return 0;
+  arguint(3, &flags);
+  if (flags != MAP_ANONYMOUS && flags != MAP_POPULATE)
+    return 0;
+  return mmap((void*) addr, length, prot, flags);
+}

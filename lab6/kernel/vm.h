@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "../lib/list.h"
 
 #define NUM_INIT_PAGES 64
 
@@ -25,8 +26,25 @@
 
 #define PTE_USER (PTE_V | PTE_A | PTE_D)
 
+#define PROT_NONE  0
+#define PROT_READ  1
+#define PROT_WRITE 2
+#define PROT_EXEC  4
+
+#define PROT_ALL (PROT_READ | PROT_WRITE | PROT_EXEC)
+
+#define MAP_ANONYMOUS 0x20
+#define MAP_POPULATE  0x8000
+
 typedef uint64_t pte_t;
 typedef uint64_t* pagetable_t; 
+
+struct va_map {
+    uint64_t start;
+    uint64_t end;
+    int flags;
+    struct list_head node;
+};
 
 uint64_t init_mmio_addr(uint64_t pa, uint64_t sz);
 uint64_t init_dma_addr(uint64_t pa, uint64_t sz);
@@ -41,5 +59,6 @@ uint64_t useraddr_trans(pagetable_t pagetable, uint64_t va);
 void free_table(pagetable_t pagetable);
 pagetable_t dup_pgtble(pagetable_t pagetable);
 int copyinstr(pagetable_t pagetable, char *dst, uint64_t srcva, uint64_t max);
+uint64_t vmfault(pagetable_t, uint64_t, int);
 
 #endif

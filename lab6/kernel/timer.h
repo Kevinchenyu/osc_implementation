@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "../lib/list.h"
 
-#define TIMER_FREQ 10000000
+#define TIMER_FREQ 100000000
 #define TIMER_INTR_FREQ 312500
 
 struct thread;

@@ -16,6 +16,7 @@
 #define SYS_signal 10
 #define SYS_sigreturn 11
 #define SYS_kill 12
+#define SYS_mmap 13
 
 
 void syscall(void);

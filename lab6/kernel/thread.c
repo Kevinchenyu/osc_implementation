@@ -37,6 +37,10 @@ pagetable_t thread_pagetable(struct thread *t);
 void thread_sleep(void *chan);
 void wakeup(struct thread* t);
 
+int reserve_va(struct thread* t, uint64_t* addr, unsigned long size, int flags);
+uint64_t alloc_reserve_vma(struct thread* t, unsigned long size, int flags);
+int find_target_area_free(struct thread* t, uint64_t addr, unsigned long size, int flags);
+
 int allocpid()
 {
   int pid;
@@ -294,6 +298,8 @@ long kfork() {
   for (int i = 0; i < SIGNUM; i++) {
     ch->sig_handler[i] = pa->sig_handler[i];
   } 
+
+  // duplicate data
   *(ch->trapframe) = *(pa->trapframe);
   ch->trapframe->sp = pa->trapframe->sp;
   memcpy((void*)ch->ustack_base, (void*)pa->ustack_base, USTACK_SIZE*PAGE_SIZE);
@@ -313,6 +319,7 @@ int kfork_exec(const char* path)
   struct thread* t = thread_create(&process_start);
   if (t == NULL)
     return -1;
+  INIT_LIST_HEAD(&t->va_maps);
   void* ustack_base = (void*) alloc_by_size(USTACK_SIZE * PAGE_SIZE);
   if (ustack_base == NULL) {
     free((void*)t->kstack_base);
@@ -333,7 +340,6 @@ int kfork_exec(const char* path)
   thread_unblock(t);
   thread_sleep(t->parent);
   intr_on();
-  free(t);
   return 0;
 }
 
@@ -369,6 +375,7 @@ bool load_file(uint32_t filesize, void* proc_addr, struct thread* t) {
   if (t->pagetable != 0)
     free_table(t->pagetable);
   t->pagetable = pagetable;
+  t->va_cur_base = uva;
   t->trapframe->epc = (uint64_t) USER_VA_BASE;
   return true;
 }
@@ -376,11 +383,11 @@ bool load_file(uint32_t filesize, void* proc_addr, struct thread* t) {
 bool setup_stack(pagetable_t pagetable, struct thread* t)
 {
   bool success = true;
+  uint64_t stack_base_va = USER_STACK_BASE;
   for (int i = 0; i < USTACK_SIZE; i++) {
     uint64_t stack_cur_pa = t->ustack_base + i * PAGE_SIZE;
-    uint64_t stack_cur_va = USER_STACK_BASE + i* PAGE_SIZE;
     memset((void*) stack_cur_pa, 0, PAGE_SIZE);
-    success = pagetable_set_page(pagetable, stack_cur_va, vtop(stack_cur_pa), PTE_R | PTE_W | PTE_U);
+    success = pagetable_set_page(pagetable, stack_base_va + i* PAGE_SIZE, vtop(stack_cur_pa), PTE_R | PTE_W | PTE_U);
     if (!success)
       break;
   } 
@@ -455,4 +462,111 @@ void wakeup(struct thread* t)
   if (t != NULL && t->state == SLEEPING && t->chan == t)
     thread_unblock(t);
   w_sstatus(status);
+}
+
+void* mmap(void* addr, unsigned long length, int prot, int flags) {
+  struct thread* t = thread_current();
+  uint64_t return_addr = (uint64_t) addr;
+  unsigned long length_align = SZ_ALIGN_UP(length);
+
+  if (reserve_va(t, &return_addr, length_align, prot) == 0) {
+    return NULL;
+  }
+  int is_populate = (flags & MAP_POPULATE) != 0 ? 1 : 0;
+
+  int pte_flags = prot;
+
+  if (is_populate) {
+    void* va;
+    if ((va = alloc_by_size(length_align)) == NULL)
+      return NULL;
+    uint64_t pa = vtop((uint64_t)va);
+    uint64_t pages = length_align / PAGE_SIZE;
+    for (unsigned long i = 0; i < pages; i++) {
+      uint64_t offset = i*PAGE_SIZE;
+      if(pagetable_set_page(t->pagetable, return_addr + offset, pa + offset, pte_flags) < 0) {
+        return NULL;
+      }
+    }
+  }  
+  return (void*) return_addr;
+}
+
+int reserve_va(struct thread* t, uint64_t* addr, unsigned long size, int flags) {
+  if (*addr == 0) {
+    uint64_t alloc = alloc_reserve_vma(t, size, flags);
+    if (alloc = 0)
+      return 0;
+    *addr = alloc;
+    return 1;
+  }
+  return find_target_area_free(t, *addr, size, flags);
+}
+
+
+uint64_t alloc_reserve_vma(struct thread* t, unsigned long size, int flags) {
+    unsigned long size_align = SZ_ALIGN_UP(size);
+    struct va_map* va_map;
+    struct list_head* cur_node = t->va_maps.next;
+    uint64_t start = t->va_cur_base;
+    uint64_t end;
+    while (cur_node != &t->va_maps) {
+      va_map = list_entry(cur_node, struct va_map, node);
+      end = start + size_align;
+      if (end <= va_map->start)
+        break;
+      if (start < va_map->end) {
+        start = va_map->end;
+      }
+      cur_node = cur_node->next;
+    }
+    if (end > FREE_VA_END)
+      return 0;
+    struct va_map* new_map =  (struct va_map*) alloc_by_size(sizeof(struct va_map));
+    if (new_map == NULL)
+      return 0;
+    new_map->start = start;
+    new_map->end = end;
+    INIT_LIST_HEAD(&new_map->node);
+    new_map->flags = flags;
+    list_add(&new_map->node, cur_node->prev);
+    return start;
+}
+
+int find_target_area_free(struct thread* t, uint64_t addr, unsigned long size, int flags) {
+    uintptr_t aligned_base = ALIGN_DOWN(addr); 
+    uintptr_t aligned_end = ALIGN_UP(aligned_base + size);
+    uintptr_t aligned_size = aligned_end - aligned_base;
+    struct va_map* new_map = (struct va_map*) alloc_by_size(sizeof(struct va_map));
+    if (new_map == NULL)
+      return 0;
+    new_map->start = aligned_base;
+    new_map->end = aligned_end;
+    INIT_LIST_HEAD(&new_map->node);
+    struct va_map* va_map;
+    struct list_head* cur_node = t->va_maps.next;
+    while (cur_node != &t->va_maps) {
+      va_map = list_entry(cur_node, struct va_map, node);
+      if (aligned_end <= va_map->start)
+        break;
+      if (aligned_base < va_map->end) {
+        return 0;
+      }
+      cur_node = cur_node->next;
+    }
+    new_map->flags = flags;
+    list_add(&new_map->node, cur_node->prev);
+    return 1;
+}
+
+struct va_map* find_vma(struct thread* t, uint64_t addr) {
+    struct va_map* va_map;
+    struct list_head* cur_node = t->va_maps.next;
+    while (cur_node != &t->va_maps) {
+      va_map = list_entry(cur_node, struct va_map, node);
+      if (va_map->start <= addr && va_map->end > addr)
+        return va_map;
+      cur_node = cur_node->next;
+    }
+    return NULL;
 }

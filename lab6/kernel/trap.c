@@ -87,9 +87,14 @@ usertrap(void)
     // system call
     t->trapframe->epc += 4;
     syscall();
-  } else if((which_dev = devintr()) == 0){
+  } else if((which_dev = devintr()) != 0){
     // interrupt or trap from an unknown source
-    uartwrite_buf("wrong intr", 16);
+  } else if((r_scause() == 15 || r_scause() == 13) &&
+            vmfault(t->pagetable, r_stval(), (r_scause() == 13)? 1 : 0) != 0) {
+    // page fault on lazily-allocated page
+  } else {
+    uartwrite_buf("wrong intr\n", 16);
+    kexit(0);
   }
 
   if (which_dev == 2)
