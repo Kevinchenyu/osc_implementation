@@ -13,6 +13,8 @@ int map_pages(pagetable_t pagetable, uint64_t va, uint64_t pa, uint64_t size, in
 pte_t* walk(pagetable_t pagetable, uint64_t va, int alloc, int init, int leaf_l);
 void free_pagetable(pagetable_t pagetable, int level);
 pagetable_t duplicate_pagetable(pagetable_t pagetable, int level);
+int isstack_extend(struct thread* t, uint64_t va);
+pte_t is_cow(pagetable_t pagetable, uint64_t va);
 
 __attribute__((aligned(PAGE_SIZE)))
 static uint64_t kernel_pgd[512];
@@ -226,6 +228,7 @@ walk(pagetable_t pagetable, uint64_t va, int alloc, int init, int leaf_l)
       *pte = MAKE_PTE(VA_TO_PA(pagetable), PTE_V);
     }
   }
+
   return &pagetable[PX(0, va)];
 }
 
@@ -250,6 +253,27 @@ walkaddr(pagetable_t pagetable, uint64_t va)
     return 0;
   pa = PTE2VA(*pte);
   return pa;
+}
+
+uint64_t unmapaddr(pagetable_t pagetable, uint64_t va)
+{
+  pte_t *pte;
+  uint64_t v_pa;
+
+  if(!va_bound(va))
+    return 0;
+
+  pte = walk(pagetable, va, 0, 0, 0);
+  if(pte == 0)
+    return 0;
+  if((*pte & PTE_V) == 0)
+    return 0;
+  if((*pte & PTE_U) == 0)
+    return 0;
+  v_pa = PTE2VA(*pte);
+  free((void*)v_pa);
+  *pte = 0;
+  return 1;
 }
 
 // create an empty user page table.
@@ -291,6 +315,14 @@ pagetable_t duplicate_pagetable(pagetable_t pagetable, int level) {
       }
       dup_p[i] = MAKE_PTE(VA_TO_PA(dup_c_p), PTE_V);
     } else {
+      if (pte & PTE_U) {
+        if (pte & PTE_W) {
+            pte = (pte & ~PTE_W) | PTE_COW;
+            pagetable[i] = pte;
+        }
+        uint64_t pa = PTE2PA(pte);
+        page_get(pa);
+      }
       dup_p[i] = pte;
     }
   }
@@ -302,15 +334,19 @@ void free_table(pagetable_t pagetable) {
 }
 
 void free_pagetable(pagetable_t pagetable, int level) {
-  if (level == 0) {
-    free((void *)pagetable);
+  if (level < 0) 
     return;
-  }
   for(int i = 0; i < 512; i++) {
     pte_t pte = pagetable[i];
-    if ((pte & PTE_V) && (pte & PTE_LEAF) == 0) {
+    if (!(pte & PTE_V))
+      continue;
+    if (!(pte & PTE_LEAF)) {
       pagetable_t child_p = (pagetable_t) PTE2VA(pte);
       free_pagetable(child_p, level - 1);
+      pagetable[i] = 0;
+    } else if (pte & PTE_U) {
+      uint64_t v_pa = PTE2VA(pte);
+      page_put(vtop(v_pa));
       pagetable[i] = 0;
     }
   }
@@ -371,25 +407,61 @@ uint64_t
 vmfault(pagetable_t pagetable, uint64_t va, int read)
 {
   uint64_t mem;
-  struct thread *t = thread_current();
+  struct thread* t = thread_current();
   
-  if (va >= t->va_cur_base)
-    return 0;
   va = ALIGN_DOWN(va);
-  struct va_map* va_map;
-  if((va_map = find_vma(t, va)) == NULL) {
+
+  // cow check
+  pte_t cur_pte = is_cow(pagetable, va); 
+
+  // stack extand check
+  int is_stack_ex = 0;
+  if (cur_pte == 0)
+    is_stack_ex = isstack_extend(t, va);
+  struct va_map* va_map = NULL;
+ 
+  if (is_stack_ex) {
+    // nothing
+  } else if (cur_pte != 0) {
+    printk("[Permission fault]: %lx\n", va);
+  } else if (va >= t->va_cur_base || (va_map = find_vma(t, va)) == NULL) {
     printk("[Segmentation fault]: Kill Process\n");
     return 0;
+  } else {
+    printk("[Translation fault]: %lx\n", va);
   }
-  printk("[Translation fault]: %lx\n", va);
+
+  int flags;
+  
   mem = (uint64_t) alloc_by_size(PAGE_SIZE);
   if(mem == 0)
     return 0;
-  memset((void *) mem, 0, PAGE_SIZE);
-  if (map_pages(t->pagetable, va, vtop(mem), PAGE_SIZE, va_map->flags, 0, 0) != 0) {
+  
+  if (!read && cur_pte != 0) {
+    uint64_t old_v_pa = PTE2VA(cur_pte);
+    memcpy((void* )mem, (void*)old_v_pa, PAGE_SIZE);
+    flags = (cur_pte & PTE_FLAG) | PTE_W;
+    page_put(vtop(old_v_pa));
+  } else {
+    flags = PTE_USER | (is_stack_ex ? PTE_R | PTE_W | PTE_U : va_map->flags);
+    memset((void *) mem, 0, PAGE_SIZE);
+  }
+    
+  if (map_pages(t->pagetable, va, vtop(mem), PAGE_SIZE, flags, 0, 0) != 0) {
     free((void *)mem);
     return 0;
   }
+  if (is_stack_ex) {
+    uint64_t sz = t->ustack_base - va;
+    if (reserve_va(t, &va, sz, flags) == 0) {
+      free((void *)mem);
+      unmapaddr(pagetable, va);
+      return 0;
+    } 
+    t->ustack_base = va;
+  }
+  page_get(vtop(mem));
+  sfence_vma();
   return mem;
 }
 
@@ -403,4 +475,16 @@ ismapped(pagetable_t pagetable, uint64_t va) {
     return 1;
   }
   return 0;
+}
+
+pte_t is_cow(pagetable_t pagetable, uint64_t va)
+{
+  pte_t* pte = walk(pagetable, va, 0, 0, 0);
+  if (pte == NULL || !(*pte & PTE_V))
+    return 0;
+  return (*pte & PTE_COW) ? (*pte & ~PTE_COW) : 0;
+}
+
+int isstack_extend(struct thread* t, uint64_t va) {
+  return t->trapframe->sp >=va && t->ustack_base > va && va >= USER_STACK_LIMIT;
 }

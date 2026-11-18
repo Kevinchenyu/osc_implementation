@@ -94,6 +94,12 @@ void* page_to_va_addr(struct page* page) {
   return (void*) ptov(PFN_TO_ADDR(memory_pool.base, page - memory_pool.pages));
 }
 
+struct page* addr_to_page(uint64_t addr) {
+  int idx = ADDR_TO_PFN(memory_pool.base, addr);
+  struct page *p = &memory_pool.pages[idx];
+  return p;
+}
+
 void region_init() {
   reserved.regions = &init_regions[0];
   reserved.cnt = 0;
@@ -195,6 +201,7 @@ void pool_init(uintptr_t base_addr, uint32_t size) {
     struct page* p = &memory_pool.pages[i];
     p->order = -1;
     p->type = PAGE_FREE;
+    p->ref_count = 0;
   }
   uintptr_t pages_end = pages_start + pages * sizeof(struct page);
   region_reserve(KERNEL_BASE, pages_end - KERNEL_BASE);
@@ -224,6 +231,7 @@ void free_init() {
   }
 }
 
+// ptr is va address
 void free(void* ptr) {
   uintptr_t addr = (uintptr_t) ptr;
   void* addr_start = (void*) ALIGN_DOWN(addr);
@@ -459,4 +467,18 @@ static void free_by_slab(uint32_t idx, void* addr_va) {
     list_del(&slab->node);
     free_pages(idx, slab->pool->order);
   }
+}
+
+void page_get(uint64_t pa)
+{
+    struct page *p = addr_to_page(pa);
+    p->ref_count++;
+}
+
+void page_put(uint64_t pa)
+{
+  struct page *p = addr_to_page(pa);
+
+  if (--p->ref_count == 0)
+    free((void*)pa);  
 }

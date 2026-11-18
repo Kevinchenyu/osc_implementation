@@ -15,6 +15,8 @@
 
 #define ALIGN_PMD_DOWN(addr) ((uintptr_t) (addr) & ~(PMD_SIZE-1))
 
+#define PTE_FLAG 0xFF
+
 #define PTE_V (1L << 0) // valid
 #define PTE_R (1L << 1) // read
 #define PTE_W (1L << 2) // write
@@ -23,6 +25,7 @@
 #define PTE_G (1L << 5) // global
 #define PTE_A (1L << 6) // access
 #define PTE_D (1L << 7) // dirty
+#define PTE_COW (1L << 8) // cow
 
 #define PTE_USER (PTE_V | PTE_A | PTE_D)
 

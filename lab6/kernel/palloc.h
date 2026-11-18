@@ -31,7 +31,7 @@ struct slab {
 struct page {
   page_type type;
   uint32_t order;
-  bool is_free;
+  int ref_count;
   struct list_head node;
   struct slab slab_info;
 };
@@ -43,5 +43,7 @@ void free_init();
 void* alloc_by_size(size_t size);
 void free(void* ptr);
 void slab_pool_init();
+void page_get(uint64_t pa);
+void page_put(uint64_t pa);
 
 #endif

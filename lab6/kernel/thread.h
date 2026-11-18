@@ -51,5 +51,6 @@ bool load_file(uint32_t filesize, void* proc_addr, struct thread* t);
 bool setup_stack(pagetable_t pagetable, struct thread* t);
 void* mmap(void* addr, unsigned long length, int prot, int flags);
 struct va_map* find_vma(struct thread* t, uint64_t addr);
+int reserve_va(struct thread* t, uint64_t* addr, unsigned long size, int flags);
 
 #endif

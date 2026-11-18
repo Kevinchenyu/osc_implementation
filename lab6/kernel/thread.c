@@ -37,7 +37,6 @@ pagetable_t thread_pagetable(struct thread *t);
 void thread_sleep(void *chan);
 void wakeup(struct thread* t);
 
-int reserve_va(struct thread* t, uint64_t* addr, unsigned long size, int flags);
 uint64_t alloc_reserve_vma(struct thread* t, unsigned long size, int flags);
 int find_target_area_free(struct thread* t, uint64_t addr, unsigned long size, int flags);
 
@@ -221,6 +220,7 @@ void kill_zombies() {
     while(!list_empty(&zombie_list)) {
         t = list_first_entry(&zombie_list, struct thread, node);
         list_del(&t->node);
+        free(t->pagetable);
         free(t);
     } 
 }
@@ -263,25 +263,24 @@ long kfork() {
   if(ch == NULL){
     return -1;
   }
-  void* ustack_base = (void*) alloc_by_size(USTACK_SIZE * PAGE_SIZE);
-  if (ustack_base == NULL) {
-    free((void*) ch->kstack_base);
-    free(ch);
-    return -1;
-  }
-  ch->ustack_base = (uint64_t) ustack_base;
+  // void* ustack_base = (void*) alloc_by_size(USTACK_SIZE * PAGE_SIZE);
+  // if (ustack_base == NULL) {
+  //   free((void*) ch->kstack_base);
+  //   free(ch);
+  //   return -1;
+  // }
+  ch->ustack_base = pa->ustack_base;
   pagetable_t new_pgtbl = dup_pgtble(pa->pagetable);
   if (new_pgtbl == 0) {
-    free((void*) ch->ustack_base);
+    // free((void*) ch->ustack_base);
     free((void*) ch->kstack_base);
     free(ch);
     return -1;
   }
-   // map the trapframe page just below the trampoline page, for
-  // trampoline.S.
+  // map the trapframe page just below the trampoline page, for
   if(!pagetable_set_page(new_pgtbl, TRAPFRAME, vtop((uint64_t)(ch->trapframe)), PTE_R | PTE_W) < 0){
     free_table(new_pgtbl);
-    free((void*) ch->ustack_base);
+    // free((void*) ch->ustack_base);
     free((void*) ch->kstack_base);
     free(ch);
     return -1;
@@ -290,7 +289,7 @@ long kfork() {
   bool success = setup_stack(new_pgtbl, ch);
   if (!success) {
     free_table(new_pgtbl);
-    free((void*) ch->ustack_base);
+    // free((void*) ch->ustack_base);
     free((void*) ch->kstack_base);
     free(ch);
     return false;
@@ -302,7 +301,8 @@ long kfork() {
   // duplicate data
   *(ch->trapframe) = *(pa->trapframe);
   ch->trapframe->sp = pa->trapframe->sp;
-  memcpy((void*)ch->ustack_base, (void*)pa->ustack_base, USTACK_SIZE*PAGE_SIZE);
+  ch->va_cur_base = pa->va_cur_base;
+  // memcpy((void*)ch->ustack_base, (void*)pa->ustack_base, USTACK_SIZE*PAGE_SIZE);
   ch->trapframe->a0 = 0;
   ch->parent = pa;
   list_add_tail(&ch->child_node, &pa->child_l);
@@ -320,17 +320,17 @@ int kfork_exec(const char* path)
   if (t == NULL)
     return -1;
   INIT_LIST_HEAD(&t->va_maps);
-  void* ustack_base = (void*) alloc_by_size(USTACK_SIZE * PAGE_SIZE);
-  if (ustack_base == NULL) {
-    free((void*)t->kstack_base);
-    free(t);
-    return -1;
-  }
-  t->ustack_base = (uint64_t) ustack_base;
+  // void* ustack_base = (void*) alloc_by_size(USTACK_SIZE * PAGE_SIZE);
+  // if (ustack_base == NULL) {
+  //   free((void*)t->kstack_base);
+  //   free(t);
+  //   return -1;
+  // }
+  t->ustack_base = USER_STACK_START;
   t->pagetable = 0;
   bool success = load_file(filesize, proc_addr, t);
   if (!success) {
-    free((void*)t->ustack_base);
+    // free((void*)t->ustack_base);
     free((void*)t->kstack_base);
     free(t);
     return -1;
@@ -364,6 +364,7 @@ bool load_file(uint32_t filesize, void* proc_addr, struct thread* t) {
       free_table(pagetable);
       return false;
     }
+    page_get(upa);
     uva += PAGE_SIZE;
     upa += PAGE_SIZE;
   }
@@ -383,15 +384,15 @@ bool load_file(uint32_t filesize, void* proc_addr, struct thread* t) {
 bool setup_stack(pagetable_t pagetable, struct thread* t)
 {
   bool success = true;
-  uint64_t stack_base_va = USER_STACK_BASE;
-  for (int i = 0; i < USTACK_SIZE; i++) {
-    uint64_t stack_cur_pa = t->ustack_base + i * PAGE_SIZE;
-    memset((void*) stack_cur_pa, 0, PAGE_SIZE);
-    success = pagetable_set_page(pagetable, stack_base_va + i* PAGE_SIZE, vtop(stack_cur_pa), PTE_R | PTE_W | PTE_U);
-    if (!success)
-      break;
-  } 
-  t->trapframe->sp = USER_STACK_TOP; 
+  // uint64_t stack_base_va = USER_STACK_START;
+  // for (int i = 0; i < USTACK_SIZE; i++) {
+  //   uint64_t stack_cur_pa = t->ustack_base + i * PAGE_SIZE;
+  //   memset((void*) stack_cur_pa, 0, PAGE_SIZE);
+  //   success = pagetable_set_page(pagetable, stack_base_va + i* PAGE_SIZE, vtop(stack_cur_pa), PTE_R | PTE_W | PTE_U);
+  //   if (!success)
+  //     break;
+  // } 
+  t->trapframe->sp = USER_STACK_START; 
   return success;
 }
 
@@ -487,6 +488,7 @@ void* mmap(void* addr, unsigned long length, int prot, int flags) {
       if(pagetable_set_page(t->pagetable, return_addr + offset, pa + offset, pte_flags) < 0) {
         return NULL;
       }
+      page_get(pa + offset);
     }
   }  
   return (void*) return_addr;
@@ -520,7 +522,7 @@ uint64_t alloc_reserve_vma(struct thread* t, unsigned long size, int flags) {
       }
       cur_node = cur_node->next;
     }
-    if (end > FREE_VA_END)
+    if (end > t->ustack_base)
       return 0;
     struct va_map* new_map =  (struct va_map*) alloc_by_size(sizeof(struct va_map));
     if (new_map == NULL)
