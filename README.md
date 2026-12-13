@@ -1,4 +1,4 @@
-# OSC Lab
+# OSC
 
 implementation with qemu in C
 > cource website: https://nycu-caslab.github.io/OSC2026/index.html
